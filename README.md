@@ -1,8 +1,10 @@
-# Rama Studio
+# Rama Video Studio
 
-A local video creation studio built with Vite, TypeScript, React, and a small
-Node/Fastify server. Projects, copied audio tracks, and settings live in folders
-on your laptop. No account or hosted service is involved.
+![Rama Studio screenshot](docs/images/rama-studio.png)
+
+Rama lets you build videos synced to music (or anything else) using WebGL shaders.
+It is designed to be run completely locally, no cloud services required, all files
+saved to your computer.
 
 ## Run locally
 
