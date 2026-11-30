@@ -1,0 +1,153 @@
+
+<canvas tabindex="0" aria-label="A black circular disc with a neon rim and colorful spectrum arc chips flowing inward into a dark center"></canvas>
+<aside id="dock" aria-label="Scene controls">
+  <div class="dock-head">
+    <span id="fps" aria-label="Frames per second">— FPS</span>
+    <label hidden>Mode <select id="render-mode"><option value="spectrum">Spectrum tunnel</option><option value="cylinder">Outside Rama</option></select></label>
+    <div class="scene-actions"><button id="fullscreen" type="button">Fullscreen</button><button id="reset" type="button">Reset</button></div>
+  </div>
+    <div id="spectrum-tabs" class="tabs" role="tablist" aria-label="Control sections">
+      <button id="tab-look" role="tab" aria-selected="true" aria-controls="panel-look" data-panel="look">Look</button>
+      <button id="tab-shape" role="tab" aria-selected="false" aria-controls="panel-shape" data-panel="shape" tabindex="-1">Shape / flow</button>
+      <button id="tab-beat" role="tab" aria-selected="false" aria-controls="panel-beat" data-panel="beat" tabindex="-1">Beat</button>
+    </div>
+  <div id="spectrum-controls">
+  <div id="panel-look" class="panel row" role="tabpanel" aria-labelledby="tab-look"><label>Gain <input id="gain" type="range" min="0.4" max="3" step="0.05" value="1"><output for="gain">1.00×</output></label>
+<label>Chip width <input id="thickness" title="At maximum, neighboring active chips fuse into a continuous surface" type="range" min="0.4" max="2" step="0.05" value="1"><output for="thickness">1.00×</output></label>
+<label>Size <input id="size" type="range" min="0.55" max="5" step="0.05" value="1"><output for="size">1.00×</output></label>
+<label>Glow <input id="glow" type="range" min="0" max="2" step="0.05" value="1"><output for="glow">1.00×</output></label>
+<label>Palette <select id="palette">
+      <option value="0">Rainbow</option>
+      <option value="1">Muted spectrum</option>
+      <option value="2">Dark crimson</option>
+      <option value="3">Deep blue</option>
+      <option value="9">Bright crimson</option>
+      <option value="10">Electric blue</option>
+      <option value="11">Green CRT</option>
+      <option value="12">Amber CRT</option>
+      <option value="4">Red / blue</option>
+      <option value="5">Graphite gray</option>
+      <option value="6">Silver</option>
+      <option value="7">Bright white</option>
+      <option value="8">Warm white</option>
+    </select></label>
+<label><input id="outer-rim" type="checkbox" checked> Outer rim</label>
+<label>Edge echoes <select id="echoes"><option value="1">Single</option><option value="2">Double</option><option value="3" selected>Triple</option></select></label>
+<label>Echo spacing <input id="echo-spacing" type="range" min="0.3" max="2" step="0.05" value="1"><output for="echo-spacing">1.00×</output></label>
+<label><input id="raster" type="checkbox"> Raster lines</label>
+<label>Line density <input id="raster-density" type="range" min="60" max="1200" step="10" value="360" disabled><output for="raster-density">360</output></label></div>
+  <div id="panel-shape" class="panel row" role="tabpanel" aria-labelledby="tab-shape" hidden>
+<label>Sides <input id="sides" type="range" min="3" max="33" step="1" value="33" title="3–32 polygon sides; the final position restores a circle"><output for="sides">Circle</output></label>
+<label>EQ bands <input id="eq-bands" type="range" min="3" max="96" step="1" value="48" title="At least one frequency band per polygon side"><output for="eq-bands">48</output></label>
+<label>Geometry <select id="geometry"><option value="chips">Arc chips</option><option value="spires">Cylinder skyscrapers</option></select></label>
+<label>Architecture <select id="spire-style" disabled>
+      <option value="0">Monoliths</option><option value="1">Obelisks</option>
+      <option value="2">Terraced ziggurats</option><option value="3">Twin antennas</option>
+      <option value="4">Leaning crystals</option><option value="5">City lights</option>
+    </select></label>
+<label>Spire height <input id="spire-height" type="range" min="0" max="3" step="0.05" value="1" disabled><output for="spire-height">1.00×</output></label>
+<label>Flow <select id="flow-mode">
+      <option value="inward">Into the cylinder</option>
+      <option value="outward">Toward the camera</option>
+      <option value="sweep">Time sweep · clockwise</option>
+      <option value="reverse-sweep">Time sweep · counterclockwise</option>
+    </select></label>
+<label>History <input id="history" type="range" min="2" max="12" step="0.25" value="6"><output for="history">6.00s</output></label>
+<label title="Balance each frequency using its typical loud level across this track; zero restores the original response">Band balance <input id="equalization" type="range" min="0" max="1" step="0.05" value="1"><output for="equalization">100%</output></label>
+<label><input id="torsion" type="checkbox"> Swirl / torsion</label>
+<label>Twist <input id="twist" type="range" min="-2" max="2" step="0.05" value="1" disabled><output for="twist">1.00×</output></label><span id="mapping">Bass → treble · clockwise / history flows inward</span></div>
+  <div id="panel-beat" class="panel row" role="tabpanel" aria-labelledby="tab-beat" hidden><label>Beat mode <select id="beat-mode"><option value="off">Off</option><option value="pulse" selected>Pulse</option><option value="vortex">Vortex kick</option><option value="tears">Radial signal tears</option><option value="prism">Prism burst</option><option value="laser">Laser alley burst</option></select></label> <label>Impact <input id="impact" type="range" min="0" max="2" step="0.05" value="1"><output for="impact">1.00×</output></label> <label id="laser-color-control" hidden>Laser color <select id="laser-color"><option value="palette">Palette</option><option value="white">Bright white</option></select></label></div>
+  </div>
+  <div id="cylinder-controls" class="panel row" role="group" aria-label="Rama scene controls" hidden>
+    <label>Shading <select id="cyl-style">
+      <option value="0">Neon wireframe</option><option value="1">Polished chrome</option><option value="7">Rough chrome</option>
+      <option value="2">Iridescent film</option><option value="3">Glazed porcelain</option>
+      <option value="6">Green hologram</option><option value="8">Black silhouette</option><option value="9">Rama</option>
+    </select></label>
+    <label id="cyl-reflectivity-control" hidden>Reflectivity <input id="cyl-reflectivity" type="range" min="0" max="1" step="0.05" value="1"><output for="cyl-reflectivity">100%</output></label>
+    <label id="cyl-whiteness-control" hidden>Whiteness <input id="cyl-whiteness" title="Blend the chrome finish from mirror-like metal to bright shaded white" type="range" min="0" max="1" step="0.01" value="0"><output for="cyl-whiteness">0%</output></label>
+    <label id="cyl-roughness-control" hidden>Roughness <input id="cyl-roughness" title="Fine nonlinear scale: nearly half the slider covers 0–5% roughness" type="range" min="0" max="1" step="any" value="0.7691605673134587"><output for="cyl-roughness">35.00%</output></label>
+    <span id="cyl-rama-controls" class="row" role="group" aria-label="Rama interior controls" hidden>
+      <label>Block columns <input id="cyl-rama-columns" type="range" min="8" max="512" step="1" value="32"><output for="cyl-rama-columns">32</output></label>
+      <label>Block rings <input id="cyl-rama-rings" type="range" min="4" max="384" step="1" value="20"><output for="cyl-rama-rings">20</output></label>
+      <label>Alley width <input id="cyl-rama-trench" title="Equal physical alley width in both directions, as a fraction of the smaller grid spacing" type="range" min="0.05" max="0.6" step="0.01" value="0.2"><output for="cyl-rama-trench">20%</output></label>
+      <label>Alley glow <input id="cyl-rama-alley-glow" title="Blue emission from alley floors, continuing along the bowl grid; zero disables" type="range" min="0" max="2" step="0.01" value="0.15"><output for="cyl-rama-alley-glow">0.15×</output></label>
+      <label>Building edge glow <input id="cyl-rama-edge-glow" title="White emission along occupied building edges only; zero disables" type="range" min="0" max="2" step="0.01" value="0.15"><output for="cyl-rama-edge-glow">0.15×</output></label>
+      <label>Spike blue glow <input id="cyl-rama-spike-glow" title="Blue glow of the seven south-bowl cones, independent of building edge glow" type="range" min="0" max="3" step="0.01" value="0.3"><output for="cyl-rama-spike-glow">0.30×</output></label>
+      <label>Building coverage <input id="cyl-rama-building-coverage" title="Percentage of mainland tiles with raised buildings; island cities are fully occupied. Other mainland tiles are metallic squares at 20% of Block height" type="range" min="0" max="1" step="0.01" value="1"><output for="cyl-rama-building-coverage">100%</output></label>
+      <label>Block height <input id="cyl-rama-height" title="Block height in meters; automatically limited to fit inside the cylinder" type="range" min="0" max="5000" step="10" value="1000"><output for="cyl-rama-height">1000 m</output></label>
+      <label>Height variation <input id="cyl-rama-height-variation" title="Stable per-block height variation; buildings stay at least 20% of Block height" type="range" min="0" max="1" step="0.01" value="0"><output for="cyl-rama-height-variation">0%</output></label>
+      <label>Block reflectance <input id="cyl-rama-reflectivity" type="range" min="0" max="1" step="0.01" value="0.85"><output for="cyl-rama-reflectivity">85%</output></label>
+      <label><input id="cyl-rama-reference-grid" title="Faint green reference grid on the inner wall and bowls, following block spacing" type="checkbox"> Green reference grid</label>
+      <label>Inner surface diffusion <input id="cyl-rama-diffusion" title="Diffuse and soften the bowl and trench-floor material, independently of block reflectance" type="range" min="0" max="1" step="0.01" value="0.35"><output for="cyl-rama-diffusion">35%</output></label>
+      <label>Atmospheric haze <input id="cyl-rama-haze" title="Distance-dependent haze density; zero disables haze (Rayleigh scattering is separate)" type="range" min="0" max="1" step="0.01" value="0.15"><output for="cyl-rama-haze">15%</output></label>
+      <label>Rayleigh scattering <input id="cyl-rama-rayleigh" title="Molecular scattering strength; 1× is an Earth-like air reference, zero disables Rayleigh scattering" type="range" min="0" max="4" step="0.01" value="1"><output for="cyl-rama-rayleigh">1.00×</output></label>
+      <label>Atmospheric diffusion <input id="cyl-rama-air-diffusion" title="Spread and softness of trench light scattered through the air, separate from surface diffusion" type="range" min="0" max="1" step="0.01" value="0.5"><output for="cyl-rama-air-diffusion">50%</output></label>
+      <label>Cloud sparsity <input id="cyl-rama-cloud-sparsity" title="0%: broad cloud cover; 100%: clear interior" type="range" min="0" max="1" step="0.01" value="0.45"><output for="cyl-rama-cloud-sparsity">45%</output></label>
+      <label>Cloud opacity <input id="cyl-rama-cloud-opacity" title="Opacity of the single curved cloud layer; zero disables clouds" type="range" min="0" max="1" step="0.01" value="0.5"><output for="cyl-rama-cloud-opacity">50%</output></label>
+      <label>Trench lights <input id="cyl-rama-light" title="Brightness of the three trench lights, running along the barrel and bowls to both poles" type="range" min="0" max="3" step="0.05" value="1"><output for="cyl-rama-light">1.00×</output></label>
+    </span>
+    <span id="cyl-outline-controls" class="row" role="group" aria-label="Black silhouette glow controls" hidden>
+      <label>Outline brightness <input id="cyl-outline-brightness" type="range" min="0" max="2" step="0.01" value="0.35"><output for="cyl-outline-brightness">0.35×</output></label>
+      <label>Outline diffusion <input id="cyl-outline-diffusion" title="Diffusion in pixels at 1080p; scales with output resolution" type="range" min="0.5" max="30" step="0.5" value="4"><output for="cyl-outline-diffusion">4.0 px</output></label>
+    </span>
+    <label>Background <select id="cyl-background"><option value="none">Black</option><option value="stars">Starscape</option></select></label>
+    <label>Zoom <input id="cyl-camera-zoom" title="Camera magnification inside and outside; lower values show a wider view" type="range" min="0.01" max="4" step="0.01" value="1"><output for="cyl-camera-zoom">1.00×</output></label>
+    <label hidden><input id="cyl-inside" type="checkbox"> Inside cylinder</label>
+    <span id="cyl-inside-controls" class="row" role="group" aria-label="Inside Rama camera controls" hidden>
+      <span>W/S along axis · R/F outward/inward · A/D turn · Q/E camera up · click the view to steer</span>
+      <span id="cyl-camera-position" aria-label="Saved inside camera position">X: 0.000 km · Y: 0.000 km · Z: 0.000 km</span>
+      <label>Move speed <input id="cyl-camera-move-speed" type="range" min="50" max="5000" step="50" value="1000"><output for="cyl-camera-move-speed">1000 m/s</output></label>
+      <label>FOV <input id="cyl-camera-fov" title="Inside field of view in degrees across the shorter image dimension; higher values show more of the cylinder" type="range" min="20" max="140" step="1" value="45"><output for="cyl-camera-fov">45°</output></label>
+      <label>Camera up <input id="cyl-camera-roll" title="Camera up angle in cylinder coordinates: 0° is +Z, 90° is +X; projected onto the viewing plane" type="range" min="0" max="360" step="any" value="0"><output for="cyl-camera-roll">0°</output></label>
+      <label><input id="cyl-inside-orbit" type="checkbox"> Orbit centerline</label>
+      <label>Inside orbit speed <input id="cyl-inside-orbit-speed" title="Degrees per second around the cylinder centerline; negative reverses direction. Use a nonzero radial offset for a circular path." type="range" min="-30" max="30" step="0.1" value="3" disabled><output for="cyl-inside-orbit-speed">3.0°/s</output></label>
+      <span style="color:#8fa2bd">Camera follows the cylinder; Camera position and orientation are saved. Rama has three trench lights; other solid interiors are unlit.</span>
+    </span>
+    <label id="cyl-orbit-control">Orbit <input id="cyl-orbit" title="Camera orbit around the cylinder, in degrees per second" type="range" min="-30" max="30" step="0.5" value="0"><output for="cyl-orbit">0.0°/s</output></label>
+    <span id="cyl-stars-controls" class="row" role="group" aria-label="Starscape controls" hidden>
+      <label>Star distance <input title="Star sphere radius in kilometres" id="cyl-star-distance" type="range" min="20" max="2000" step="10" value="100"><output for="cyl-star-distance">1000 km</output></label>
+      <label>Star density <input id="cyl-star-density" type="range" min="0.05" max="1" step="0.05" value="0.45"><output for="cyl-star-density">45%</output></label>
+      <label>Star brightness <input id="cyl-star-brightness" type="range" min="0" max="3" step="0.05" value="1"><output for="cyl-star-brightness">1.00×</output></label>
+      <label>Star glow <input id="cyl-star-glow" type="range" min="0" max="2" step="0.05" value="0"><output for="cyl-star-glow">0.00×</output></label>
+      <label>Star coloration <input id="cyl-star-coloration" type="range" min="0" max="1" step="0.05" value="0.65"><output for="cyl-star-coloration">65%</output></label>
+    </span>
+    <span>Hull: 50 km long × 20 km diameter</span>
+    <label>Rotation <input id="cyl-speed" type="range" min="-30" max="30" step="0.5" value="6"><output for="cyl-speed">6.0°/s</output></label>
+    <span class="axis-controls"><span>Rotate axes</span><label><input id="cyl-axis-x" type="checkbox" checked> X</label><label><input id="cyl-axis-y" type="checkbox" checked> Y</label><label><input id="cyl-axis-z" type="checkbox"> Z</label></span>
+    <label>X position <input id="cyl-x" type="range" min="-2.5" max="2.5" step="0.05" value="0"><output for="cyl-x">0.00 km</output></label>
+    <label>Y position <input id="cyl-y" type="range" min="-2.5" max="2.5" step="0.05" value="0"><output for="cyl-y">0.00 km</output></label>
+    <label>Z position <input id="cyl-z" title="Positive moves toward the camera" type="range" min="-3" max="1.5" step="0.05" value="0"><output for="cyl-z">0.00 km</output></label>
+    <label id="cyl-flow-control">Surface flow <input id="cyl-flow" type="range" min="-2" max="2" step="0.05" value="0.35"><output for="cyl-flow">0.35×</output></label>
+    <label id="cyl-columns-control">Mesh columns <input id="cyl-columns" type="range" min="8" max="64" step="1" value="32"><output for="cyl-columns">32</output></label>
+    <label id="cyl-rings-control">Mesh rings <input id="cyl-rings" type="range" min="4" max="48" step="1" value="20"><output for="cyl-rings">20</output></label>
+    <label id="cyl-glow-control">Glow <input id="cyl-glow" type="range" min="0" max="2" step="0.05" value="0.7"><output for="cyl-glow">0.70×</output></label>
+    <span style="color:#8fa2bd">Motion follows music playback · X right / Y up / Z toward camera</span>
+  </div>
+</aside>
+<button id="dock-toggle" type="button" title="Show or hide controls (H)" aria-label="Hide controls" aria-expanded="true">☰</button>
+<div id="status" role="status" hidden></div>
+<audio id="music"  preload="auto"></audio>
+
+<div id="player-controls" aria-label="Audio playback">
+  <div class="row music-row" role="group" aria-label="Music player and export range">
+    <button id="music-play" type="button" aria-label="Play Rama">Play</button>
+    <div id="timeline" class="timeline" title="Blue: playhead · green: export start · orange: export end">
+      <div class="timeline-rail"><div id="clip-selection"></div></div>
+      <input id="music-seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="Track position" disabled>
+      <input id="clip-start" type="range" min="0" max="0" step="0.01" value="0" aria-label="Video export start" disabled>
+      <input id="clip-end" type="range" min="0" max="0" step="0.01" value="0" aria-label="Video export end" disabled>
+    </div>
+    <span id="music-time">0:00 / —</span>
+  </div>
+  <div id="timeline-tools"></div>
+  <p id="music-message" role="status" hidden></p>
+</div>
+<div id="export-controls" aria-label="Export controls">
+  <h2>Screenshots &amp; video</h2>
+    <label><input id="high-precision" type="checkbox" title="Use higher precision color rendering and subtle dithering to reduce banding"> Higher precision</label><span id="precision-status" role="status" hidden>Unavailable on this device</span>
+    <div class="export-actions"><button id="export-png" type="button" title="Save the current frame as a clean 3000 × 3000 PNG">PNG 3000²</button><button id="export-png-1080" type="button" title="Save the current frame as a clean 1920 × 1080 PNG">PNG 1080p</button><button id="export-video" type="button" title="Render every frame of the selected range as a silent 1920 × 1080 MP4 at 60 FPS">Video 1080p60</button></div>
+  <p class="export-range-help">Use the green and orange timeline handles to select the video export range.</p>
+  <span id="clip-range" title="Green handle: start · orange: end">In — · Out —</span>
+  <div id="export-progress" class="row" hidden><span id="export-message" role="status" aria-live="polite"></span><progress id="export-meter" max="1" value="0"></progress><button id="export-cancel" type="button" hidden>Cancel</button></div>
+</div>
