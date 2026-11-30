@@ -29,7 +29,7 @@ test('project adapter isolates plugin instances and restores physical settings, 
 });
 test('adapter round trips every parameter, including hidden and disabled controls',()=>{
     const p=page();
-    for(const mode of ['spectrum','cylinder','inside-rama']){
+    for(const mode of p.run('plugins.map(plugin=>plugin.id)')){
         p.run(`studio.applyPlugin('${mode}',{controls:{}})`);
         const original=json(p.run('studio.capture().state'));
         for(const [id,value] of Object.entries(original.controls)){
@@ -213,7 +213,7 @@ test('actual render entry resolves every offline frame timestamp and preview res
     const start=controller.indexOf('    function renderFrame(seconds,width,height) {');
     const end=controller.indexOf('    function renderPreview',start);
     p.run(`
-      const resolved=[],maxDimension=4096;
+      const resolved=[],maxDimension=4096,sceneRenderers=new Map();
       const gl={bindFramebuffer(){},viewport(){},disable(){},clearColor(){},clear(){}};
       ${controller.slice(controller.indexOf('    function renderSceneFrame('),controller.indexOf('        const highPrecision=configureTargets'))} }
       ${controller.slice(start,end)}
@@ -323,4 +323,74 @@ test('Space toggles playback globally once per press, including focused buttons,
     press({ctrlKey:true});assert.equal(p.music.paused,true);
     p.run('exportState.active=true');press();assert.equal(p.music.paused,true);
     p.run('exportState.active=false;studio.setSceneEnabled(false)');press();assert.equal(p.music.paused,true);
+});
+
+test('Text restores multiline content and custom color and keeps them locked during transitions',()=>{
+    const p=page(),text='Rama\nStudio '+ 'x'.repeat(150);
+    p.run(`studio.applyPlugin('text',{controls:{'text-content':${JSON.stringify(text)},'text-custom-color':'#12abef','text-color':'custom','text-style':'flat'}})`);
+    assert.equal(p.controls.get('text-content').value,text);
+    assert.equal(p.controls.get('text-custom-color').value,'#12abef');
+    assert.equal(p.controls.get('text-speed').label.hidden,true);
+    assert.equal(p.controls.get('text-flat-color').label.hidden,false);
+    assert.equal(p.controls.get('text-flat-color').value,'#12abef');
+    p.run("const textTransition=studio.beginTransition();textTransition.apply('hypercube',{controls:{}});textTransition.restore()");
+    assert.equal(p.controls.get('text-content').value,text);
+    assert.equal(p.run('studio.capture().state.controls["text-custom-color"]'),'#12abef');
+});
+
+test('Slowness cube spin edits hold orientation at zero and survive scene switches',()=>{
+    const p=page();p.music.currentTime=0;
+    p.run("studio.applyPlugin('concrete',{controls:{'sl-cube-rotation':true,'sl-rotation-speed':10}})");
+    p.music.currentTime=5;p.change('sl-rotation-speed',0);
+    const saved=json(p.run('studio.capture().state'));
+    assert.deepEqual(saved.rotation,{time:5,angles:[50,0,0]});
+    p.run("studio.applyPlugin('sphere',{controls:{}})");
+    p.run(`studio.applyPlugin('concrete',${JSON.stringify(saved)})`);
+    assert.deepEqual(json(p.run('studio.capture().state')).rotation,saved.rotation);
+    p.music.currentTime=10;p.change('sl-rotation-speed',20);
+    assert.deepEqual(json(p.run('studio.capture().state')).rotation,{time:10,angles:[50,0,0]});
+});
+
+test('generic phase integrals follow automation and are restored after compositing',()=>{
+    const p=page();
+    p.run("studio.applyPlugin('hypercube',{controls:{}});studio.applyAutomation({'dp-cube-speed':2},{},{'dp-cube-speed':{base:1,points:[{time:0,value:0},{time:4,value:2}]}})");
+    assert.equal(p.run("integrateControl('dp-cube-speed',0,4)"),4);
+    p.run("const phases=studio.beginTransition();phases.apply('text',{controls:{}});phases.restore()");
+    assert.equal(p.run("integrateControl('dp-cube-speed',0,4)"),4);
+});
+
+test('export cancellation during font preparation promptly restores playback and controls',async()=>{
+    const p=page();
+    p.run('renderer={render(){window.draws=(window.draws??0)+1},preview(){}};studio.setSceneEnabled(true);window.derelictPrepareExport=()=>new Promise(()=>{});');
+    const exporting=p.controls.get('export-png').onclick();
+    assert.equal(p.run('exportState.active'),true);
+    p.controls.get('export-cancel').onclick();await exporting;
+    assert.equal(p.run('exportState.active'),false);assert.equal(p.window.draws,undefined);
+    assert.match(p.controls.get('export-message').textContent,/cancelled/);
+    assert.equal(p.controls.get('text-content').disabled,false);
+});
+
+
+test('Text style color pickers are independent, restore with scenes/transitions, and reset to defaults',()=>{
+    const p=page();p.run("studio.applyPlugin('text',{controls:{'text-color':'cyan'}})");
+    const styles=['laser','flat','neon','outline'],colors=['#112233','#aabbcc','#123abc','#aa11ee'];
+    for(const [index,style] of styles.entries()){
+        p.change('text-style',style);
+        for(const candidate of styles)assert.equal(p.controls.get(`text-${candidate}-color`).label.hidden,candidate!==style);
+        const control=p.controls.get(`text-${style}-color`);control.value=colors[index];control.oninput();
+        p.controls.get('dock').fire('input',{target:control});
+    }
+    const saved=json(p.run('studio.capture().state'));
+    p.run("studio.applyPlugin('text',{controls:{}})");
+    p.run(`studio.applyPlugin('text',${JSON.stringify(saved)})`);
+    p.run("const colorTransition=studio.beginTransition();colorTransition.apply('cylinder',{controls:{}});colorTransition.restore()");
+    for(const [index,style] of styles.entries()){
+        p.change('text-style',style);
+        assert.equal(p.controls.get(`text-${style}-color`).value,colors[index]);
+        assert.equal(p.controls.get(`text-${style}-color-enabled`).checked,true);
+    }
+    p.controls.get('reset').onclick();
+    for(const style of styles){assert.equal(p.controls.get(`text-${style}-color`).value,'#ff231c');assert.equal(p.controls.get(`text-${style}-color-enabled`).checked,false);}
+    p.run("studio.applyPlugin('text',{controls:{'text-color':'custom','text-custom-color':'#334455'}})");
+    for(const style of styles){assert.equal(p.controls.get(`text-${style}-color`).value,'#334455');assert.equal(p.controls.get(`text-${style}-color-enabled`).checked,false);}
 });

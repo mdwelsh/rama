@@ -4,10 +4,13 @@ import { initializeEngine, type Engine } from 'virtual:rama-engine';
 import controls from '../engine/controls.html?raw';
 import '../engine/controls.css';
 import './studio.css';
-import { plugins } from '../plugins/registry';
+import { plugins, pluginFor } from '../plugins/registry';
 import type { PluginId } from '../shared/project';
 import { StudioSession } from './session';
+import {GoogleFontPickers} from './GoogleFontPickers';
 import { AutomationButtons } from './AutomationButtons';
+import { DeleteProjectDialog } from './DeleteProjectDialog';
+import { GitHubLink } from './GitHubLink';
 import { RamaLogo } from './RamaLogo';
 import { ProjectCard } from './ProjectCard';
 import { SceneCard } from './SceneCard';
@@ -18,6 +21,7 @@ const session = new StudioSession();
 function Studio() {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [dialog, setDialog] = useState(false);
+  const [deleteDialog,setDeleteDialog]=useState(false);
   const [name, setName] = useState('Untitled project');
   const [sidebarTab, setSidebarTab] = useState<'scenes' | 'audio' | 'export'>('scenes');
   const [viewMode, setViewMode] = useState<'standard' | 'letterbox'>('standard');
@@ -27,7 +31,7 @@ function Studio() {
   const [automationHost,setAutomationHost]=useState<HTMLElement|null>(null);
   const automationHostRef=useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
-  const [pluginToAdd, setPluginToAdd] = useState<PluginId>('cylinder');
+  const [pluginToAdd, setPluginToAdd] = useState<PluginId>(plugins[0]?.id??'');
   const engineHost = useRef<HTMLDivElement>(null), sceneControlsHost = useRef<HTMLDivElement>(null), audioInput = useRef<HTMLInputElement>(null);
   const viewer = useRef<HTMLElement>(null), exportControlsHost = useRef<HTMLDivElement>(null);
   const playerHost = useRef<HTMLDivElement>(null), fullscreenHost = useRef<HTMLSpanElement>(null);
@@ -39,6 +43,9 @@ function Studio() {
     initialized.current = true;
     engineHost.current!.innerHTML = controls;
     const dock = document.getElementById('dock')!;
+    for(const plugin of plugins)if(plugin.controlsHtml&&!document.getElementById(plugin.panelId)){
+      const panel=document.createElement('div');panel.id=plugin.panelId;panel.innerHTML=plugin.controlsHtml;dock.append(panel);
+    }
     dock.dataset.sidebar = 'true';
     sceneControlsHost.current!.appendChild(dock);
     exportControlsHost.current!.appendChild(document.getElementById('export-controls')!);
@@ -48,24 +55,30 @@ function Studio() {
     fullscreenButton.setAttribute('aria-label', 'Fullscreen view');
     fullscreenButton.title = 'Fullscreen view';
     fullscreenHost.current!.appendChild(fullscreenButton);
-    const engine = initializeEngine(session.capture);
-    setWaveformHost(document.getElementById('timeline'));
-    setTimelineTools(document.getElementById('timeline-tools'));
-    setAutomationHost(automationHostRef.current);
-    setEngine(engine);
-    session.attach(engine);
-    if (!engine.ready) session.report(new Error('WebGL 2 could not initialize. Project management remains available.'));
-    void session.refresh().catch(error => session.report(error));
-    window.addEventListener('rama-export', event => {
-      const exporting = (event as CustomEvent<boolean>).detail;
-      if (exporting) setSidebarTab('export');
-      session.setExporting(exporting);
-    });
-    document.addEventListener('fullscreenchange', () => {
-      const active = document.fullscreenElement === viewer.current;
-      setIsFullscreen(active);
-      if (active) setViewMode('standard');
-    });
+    async function boot() {
+      const prepared=await Promise.allSettled(plugins.map(plugin=>plugin.prepare?.()));
+      const failed=prepared.find(result=>result.status==='rejected');
+      if(failed?.status==='rejected')session.report(failed.reason);
+      const engine = initializeEngine(session.capture);
+      setWaveformHost(document.getElementById('timeline'));
+      setTimelineTools(document.getElementById('timeline-tools'));
+      setAutomationHost(automationHostRef.current);
+      setEngine(engine);
+      session.attach(engine);
+      if (!engine.ready) session.report(new Error('WebGL 2 could not initialize. Project management remains available.'));
+      void session.refresh().catch(error => session.report(error));
+      window.addEventListener('rama-export', event => {
+        const exporting = (event as CustomEvent<boolean>).detail;
+        if (exporting) setSidebarTab('export');
+        session.setExporting(exporting);
+      });
+      document.addEventListener('fullscreenchange', () => {
+        const active = document.fullscreenElement === viewer.current;
+        setIsFullscreen(active);
+        if (active) setViewMode('standard');
+      });
+    }
+    void boot().catch(error=>session.report(error));
     window.addEventListener('beforeunload', event => {
       if (session.getSnapshot().dirty || session.getSnapshot().busy) { event.preventDefault(); event.returnValue = ''; }
     });
@@ -75,11 +88,11 @@ function Studio() {
   }, []);
   useEffect(() => {
     for (const host of [engineHost.current, sceneControlsHost.current, exportControlsHost.current, playerHost.current]) {
-      if (!state.project || state.busy || dialog) host?.setAttribute('inert', '');
+      if (!state.project || state.busy || dialog || deleteDialog) host?.setAttribute('inert', '');
       else host?.removeAttribute('inert');
     }
-  }, [state.project, state.busy, dialog]);
-  const project = state.project, locked = state.busy || state.exporting;
+  }, [state.project, state.busy, dialog, deleteDialog]);
+  const project = state.project, locked = state.busy || state.exporting || !engine;
   useEffect(() => {
     const button = document.getElementById('fullscreen') as HTMLButtonElement | null;
     if (button) { button.disabled = locked; button.setAttribute('aria-pressed', String(isFullscreen)); }
@@ -90,11 +103,12 @@ function Studio() {
   };
   const run = (action: () => Promise<void>) => { void session.run(action); };
   return <>
+    {engine&&<GoogleFontPickers disabled={locked||!project} panelId={project&&sidebarTab==='scenes'?pluginFor(project.plugins.find(scene=>scene.id===project.activePluginId)?.pluginId??'')?.panelId:undefined}/>}
     {engine&&<AutomationButtons disabled={locked||!project} automatedIds={Object.keys(project?.plugins.find(scene=>scene.id===project.activePluginId)?.automation??{})} onOpen={id=>session.openAutomation(id)}/>}
     {waveformHost && timelineTools && engine && <Timeline selectedCutTime={state.selectedCutTime} onSelectCut={time=>session.selectCut(time)} onTransitionChange={(time,transition)=>session.setCutTransition(time,transition)} engine={engine} automationEditor={state.automationEditor} automationHost={automationHost} onAutomationChange={(sceneId,id,points)=>session.setAutomationPoints(sceneId,id,points)} onAutomationClose={()=>session.closeAutomation()} onAutomationRemove={(sceneId,id)=>session.removeAutomation(sceneId,id)} onMoveCut={(from, to) => session.moveCut(from, to)} onDeleteCut={time => session.removeCut(time)} cuts={project?.cuts ?? []} plugins={project?.plugins ?? []} waveform={state.waveform} beats={state.beats} timelineHost={waveformHost} toolsHost={timelineTools} sourceKey={`${project?.id}/${project?.audio?.hash}`} disabled={locked} />}
     <section ref={viewer} className="viewer" data-rama-viewer data-view={viewMode} aria-label="Video viewer" hidden={!project}>
       <div className="video-stage">
-        <div className="video-surface"><div ref={engineHost} className="engine-host" />{project && !project.activePluginId && <p className="viewer-empty">Add a scene to preview.</p>}</div>
+        <div className="video-surface"><div ref={engineHost} className="engine-host" />{project && (!project.activePluginId || !pluginFor(project.plugins.find(scene=>scene.id===project.activePluginId)?.pluginId??'')) && <p className="viewer-empty">{project.activePluginId?'This scene plugin is unavailable. Reinstall it to preview.':'Add a scene to preview.'}</p>}</div>
         <div className="view-buttons" role="group" aria-label="Viewer mode">
           <span ref={fullscreenHost} />
           <button aria-label="Standard view" title="Standard view" aria-pressed={!isFullscreen && viewMode === 'standard'} disabled={locked} onClick={() => { void changeView('standard').catch(error => session.report(error)); }}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="1" /></svg></button>
@@ -114,7 +128,7 @@ function Studio() {
           <p className="sidebar-project-name">{project?.name}</p>
           <div className="project-save"><span className={`save-dot ${state.dirty ? 'pending' : ''}`} /><span role="status" aria-live="polite">{state.status}</span></div>
         </div>
-        <button className="home-button" aria-label="Home" disabled={locked} onClick={() => run(() => session.goHome())}>← Home</button>
+        <div className="sidebar-actions"><button className="project-delete" aria-label="Delete project" title="Delete project" disabled={locked} onClick={()=>setDeleteDialog(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7M14 10v7"/></svg></button><GitHubLink/><button className="home-button" aria-label="Home" disabled={locked} onClick={() => run(() => session.goHome())}>← Home</button></div>
       </div>
       <div className="sidebar-tabs" role="tablist" aria-label="Project sections" onKeyDown={event => {
         const tabs = ['scenes', 'audio', 'export'] as const;
@@ -136,10 +150,10 @@ function Studio() {
         <section id="sidebar-scenes" role="tabpanel" aria-labelledby="sidebar-tab-scenes" hidden={sidebarTab !== 'scenes'}>
           <div className="scene-list">{project?.plugins.map((plugin,index)=><SceneCard key={plugin.id} scene={plugin} index={index} active={project.activePluginId===plugin.id} disabled={locked} atLimit={project.plugins.length>=100}
             onSelect={()=>session.selectPlugin(plugin.id)} onRename={name=>session.renamePlugin(plugin.id,name)} onDuplicate={()=>session.duplicatePlugin(plugin.id)} onDelete={()=>session.removePlugin(plugin.id)}/>)}{project&&!project.plugins.length&&<p className="muted empty-scenes">No scenes yet.</p>}</div>
-          <div className="add-scene"><select aria-label="Plugin to add" value={pluginToAdd} disabled={locked} onChange={event => setPluginToAdd(event.target.value as PluginId)}>{plugins.map(plugin => <option key={plugin.id} value={plugin.id}>{plugin.name}</option>)}</select><button disabled={locked || !project || project.plugins.length >= 100} onClick={() => session.addPlugin(pluginToAdd)}>+ Add</button></div>
+          <div className="add-scene"><select aria-label="Plugin to add" value={pluginToAdd} disabled={locked} onChange={event => setPluginToAdd(event.target.value as PluginId)}>{plugins.map(plugin => <option key={plugin.id} value={plugin.id}>{plugin.name}</option>)}</select><button disabled={locked || !project || !plugins.length || project.plugins.length >= 100} onClick={() => session.addPlugin(pluginToAdd)}>+ Add</button></div>
           <button className="scene-cut-button" disabled={locked || !project?.activePluginId || !project?.audio} title="Switch to the selected scene at the current playhead" onClick={() => session.cut()}>Cut</button>
           <h2 className="inspector-heading" hidden={!project?.activePluginId}>Scene settings</h2>
-          <div ref={sceneControlsHost} className="scene-controls" hidden={!project?.activePluginId} />
+          <div ref={sceneControlsHost} className="scene-controls" hidden={!project?.activePluginId || !pluginFor(project.plugins.find(scene=>scene.id===project.activePluginId)?.pluginId??'')} />
         </section>
         <section id="sidebar-audio" role="tabpanel" aria-labelledby="sidebar-tab-audio" hidden={sidebarTab !== 'audio'}>
           <div className="audio-card"><span className="eyebrow">SOUNDTRACK</span><strong>{project?.audio?.name ?? 'No audio track yet'}</strong><p className="muted">{project?.audio ? `${Math.floor(project.audio.duration / 60)}:${String(Math.floor(project.audio.duration % 60)).padStart(2, '0')} · Copied into this project` : 'Choose an audio track for this project.'}</p><button disabled={locked} onClick={() => audioInput.current!.click()}>{project?.audio ? 'Replace audio' : 'Import audio'}</button><input ref={audioInput} type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) run(() => session.importAudio(file)); }} /></div>
@@ -152,13 +166,14 @@ function Studio() {
     </aside>
     {!project && <main className="home-page">
       <div className="home-content">
-        <RamaLogo subtitle/>
+        <div className="home-brand-row"><RamaLogo subtitle/><GitHubLink/></div>
         <div className="home-heading"><h1>Projects</h1><button className="primary" disabled={locked} onClick={() => { setSidebarTab('scenes'); setName('Untitled project'); setDialog(true); }}>New project</button></div>
         {state.directory&&<p className="library-directory">Project directory <code>{state.directory}</code></p>}
-        <div className="library-status" role="status" aria-live="polite">{state.busy?state.status:''}</div>
+        <div className="library-status" role="status" aria-live="polite">{!engine?'Preparing scene plugins…':state.busy?state.status:''}</div>
         <div className="project-library" aria-label="Available projects" aria-busy={locked}>{state.projects.map(item=><ProjectCard key={item.id} project={item} disabled={locked} onOpen={()=>{setSidebarTab('scenes');run(()=>session.open(item.id));}} onDuplicate={()=>{void session.duplicateProject(item.id);}} onRename={name=>session.renameLibraryProject(item.id,name)}/>)}{!state.projects.length&&<p className="muted">No projects yet.</p>}</div>
       </div>
     </main>}
+    {deleteDialog&&project&&<DeleteProjectDialog name={project.name} busy={locked} error={state.error} onCancel={()=>setDeleteDialog(false)} onConfirm={()=>{void session.deleteProject().then(deleted=>{if(deleted)setDeleteDialog(false);});}}/>}
     {dialog && <div className="dialog-backdrop" onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape' && !locked) setDialog(false); }}><section className="project-dialog" role="dialog" aria-modal="true" aria-label="Create project"><div className="dialog-heading"><h2>New project</h2><button aria-label="Close dialog" disabled={locked} onClick={() => setDialog(false)}>×</button></div><form onSubmit={event => { event.preventDefault(); run(async () => { await session.create(name); setDialog(false); }); }}><label>Project name<input autoFocus value={name} maxLength={120} disabled={locked} onChange={event => setName(event.target.value)} /></label><button className="primary" disabled={locked || !name.trim()}>{locked ? 'Creating…' : 'Create project'}</button></form></section></div>}
 
   </>;

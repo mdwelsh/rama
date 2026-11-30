@@ -3,8 +3,8 @@
 ![Rama Studio screenshot](docs/images/rama-studio.png)
 
 Rama lets you build videos synced to music (or anything else) using WebGL shaders.
-It is designed to be run completely locally, no cloud services required, all files
-saved to your computer.
+It is designed to be run completely locally, all project files saved to your computer. The Text plugin downloads selected
+fonts from Google Fonts; the rest of the app runs locally.
 
 ## Run locally
 
@@ -90,7 +90,10 @@ curves.
 
 Edits autosave after approximately 600 ms; save status appears under the project name.
 **Cmd/Ctrl+S** can also flush pending edits immediately. The project sidebar
-contains the RAMA header, project name, and **Home**. Home saves the current project, stops its audio, and returns to the
+contains the RAMA header, project name, GitHub link, trash button, and **Home**.
+The trash button asks for confirmation before permanently deleting the project and
+its audio/settings/backups. Cancel or Escape keeps it. Confirm returns to the library.
+Both Home and project headers link to the GitHub repository. Home saves the current project, stops its audio, and returns to the
 project list. A failed save keeps the project and its edits open and reports the
 error; use Retry before closing.
 
@@ -131,9 +134,23 @@ The RAMA logo uses a locally bundled Science Gothic Bold font. Its three-legged
 circle mark appears in both headers and as the favicon; no remote font requests
 are required. Attribution and font licensing are in `THIRD_PARTY_NOTICES.md`.
 
+The Text plugin uses `react-fontpicker-ts` to browse Google Fonts. Run `npm install`
+after updating to install the picker dependency, then restart `npm run dev`. Without
+the package installed, a plain font-family field keeps the editor usable. The
+selected family is saved with each scene. Fonts load on demand; preview uses a
+fallback during loading and shows Retry if downloading fails. PNG/video export
+waits for fonts used in its range and can be cancelled while waiting. First use of
+a font requires access to Google Fonts. The RAMA logo remains bundled locally.
+
 ## Current scope
 
-- Built-in **Outside Rama**, **Inside Rama**, and **Spectrum tunnel** scene plugins.
+- **Outside Rama**, **Inside Rama**, and **Spectrum tunnel**.
+- Slowness landscapes: **Concrete**, **Barren**, **Snowscape**, **Oceanic**,
+  **Synthwave**, **Alien planet**, and **Reflective sphere**, with laser/glass tesseracts.
+- Death Process modes: **Ember Mandala**, **Hypercube**, **Spectrum lines**, and
+  **Spectrum terrain** (wiremesh, skyscrapers or city lights).
+- One **Text** plugin with a searchable Google Fonts picker; laser, flat, neon and outline styles; custom
+  text/colors and signal effects. Each scene keeps independent text and parameters.
 - Multiple independent scene instances with timestamp cuts for preview/export sequencing.
 - Audio import: MP3, WAV, FLAC, OGG, M4A, AAC, Opus, and WebM, subject to browser decoding support.
 - Track-wide spectrum analysis in a worker, cached on disk by audio hash and algorithm version.
@@ -146,8 +163,9 @@ Save As, or desktop packaging yet. Tracks are decoded into memory; imports are
 limited to 512 MB. The new FFT implementation is deterministic but does not claim
 to reproduce the old bundled Derelict spectrum generator.
 
-The existing shaders and renderer remain JavaScript behind a Vite adapter.
-New studio, project, server, and analysis code uses strict TypeScript.
+Scene renderers, shaders and camera logic use strict TypeScript in `src/plugins/`.
+Shared transport/compositing/export compatibility code remains JavaScript behind
+a Vite adapter. See [the plugin guide](src/plugins/README.md) for adding/removing modes.
 
 ## Repository layout
 
@@ -155,8 +173,8 @@ New studio, project, server, and analysis code uses strict TypeScript.
 - `src/server/`: local API and filesystem project storage.
 - `src/shared/`: validated project format, timeline and analysis logic.
 - `src/engine/`: renderer controls and studio adapter.
-- Root `cylinder-stars.js`, `floating-cylinder.js`, `visualizer.js`, `video-muxer.js`
-  and `exports.js`: active renderer/export modules assembled by Vite.
+- `src/plugins/`: independent scene entries, renderer factories, shaders and shared utilities.
+- Root `visualizer.js`, `video-muxer.js` and `exports.js`: shared compositor/transport/export host assembled by Vite.
 - `public/`: logo and locally served font, including its license.
 - `tests/`: project/API, renderer/controller and browser checks.
 
@@ -172,6 +190,7 @@ npm run typecheck
 npm test
 npm run build
 npm run test:browser
+npm run test:plugins:browser
 ```
 
 The browser smoke test requires installed Google Chrome and `ffprobe` on PATH.
@@ -180,7 +199,11 @@ New/autosave/Open, independent instances, WAV import/analysis, WebGL initializat
 PNG export, and MP4/cancellation when the encoder is available. Set
 `RAMA_KEEP_TEST_FILES=1` to retain its artifacts.
 
-Current validation: typecheck, a clean production build and all 150 Node tests pass.
+The imported-mode browser suite checks every plugin, text fonts/styles/effects,
+seeking and compositing with embedded local assets and generated analysis.
+
+Current validation: typecheck, production build and Node tests pass, including
+plugin-removal builds and project deletion checks.
 Renderer checks use the active project adapter; API tests use temporary project
 libraries. The full browser suite requires permission to bind a loopback port and
 launch its isolated Chrome instance; these operations are restricted in the current

@@ -68,8 +68,8 @@ test('HTML defaults and Vite module assembly include the cylinder environment',(
         assert.ok(Math.abs(current.run(`controlToSetting(${JSON.stringify(id)},Number($(${JSON.stringify(id)}).value))`)-value)<1e-12,id);
     }
     const config=read('vite.config.ts');
-    assert(config.indexOf("'cylinder-stars.js'")<config.indexOf("'floating-cylinder.js'"));
-    assert(config.indexOf("'floating-cylinder.js'")<config.indexOf("'visualizer.js'"));
+    assert(config.includes('/src/plugins/shared/cylinder-controller.ts'));
+    assert(config.includes('/src/plugins/registry.ts'));
     assert(!config.includes("'settings-storage.js'"));
 });
 
@@ -283,9 +283,8 @@ test('fixed 50 km by 20 km hull uploads render dimensions and round trips a mete
     for(const id of ['cyl-size','cyl-diameter','cyl-length','cyl-camera-radial','cyl-camera-axial'])assert.equal(current.controls.has(id),false);
     assert.equal(current.run('JSON.stringify(insideCamera.position)'),'[4000,10000,0]');
     assert.equal(current.run("settings['cyl-rama-height']"),1000);
-    current.run(read('cylinder-stars.js'));current.run(read('floating-cylinder.js'));
     current.run(`const uploads={};const gl=new Proxy({},{get:(_,name)=>name==='uniform1f'?((key,value)=>uploads[key]=value):(()=>{})});const cylinder={p:{},u:{radius:'radius',height:'length',objectSize:'scale'}},screenVAO={},cloudNoiseTexture={};`);
-    const source=read('visualizer.js');current.run(source.slice(source.indexOf('    function cylinderEnvironment('),source.indexOf('    const sceneDrawers=')));
+    current.run(`const testRenderer=createCylinderRenderer({gl,program:()=>cylinder,screenVAO,settings,$,cylinder:cylinderController},false);function drawCylinder(t,w,h){testRenderer.draw(t,w,h,testRenderer.frame(t));}`);
     current.run('drawCylinder(0,1920,1080)');
     assert.equal(current.run('uploads.radius'),1);assert.equal(current.run('uploads.length'),5);assert.equal(current.run('uploads.scale'),1);
     const restored=page(current.saved);
@@ -538,7 +537,7 @@ test('Rayleigh coefficients use physical meters and give wavelength-dependent ex
 });
 
 test('Rayleigh phase is normalized and symmetric with stronger forward/backward scattering',()=>{
-    const shader=read('floating-cylinder.js');
+    const shader=read('src/plugins/shared/cylinder-shaders.ts');
     const expression=shader.match(/float ramaRayleighPhase\(float cosine\)\{return ([^;]+);\}/)[1];
     const phase=cosine=>vm.runInNewContext(expression,{cosine});
     assert.equal(phase(-1),phase(1));assert.equal(phase(1),2*phase(0));
@@ -576,12 +575,11 @@ test('both PNG sizes render at source time and restore playback; cancellation/fa
 
 test('Rama draws the island deck and walls only inside, retaining the exterior hull count',()=>{
     const current=page();current.change('render-mode','cylinder');current.change('cyl-style','9');
-    current.run(read('cylinder-stars.js'));current.run(read('floating-cylinder.js'));
     current.run(`var drawnVertices=[];const gl=new Proxy({},{get:(_,name)=>name==='drawArrays'?((mode,start,count)=>drawnVertices.push(count)):(()=>{})});const cylinder={p:{},u:{}},screenVAO={},cloudNoiseTexture={};`);
-    const source=read('visualizer.js');current.run(source.slice(source.indexOf('    function cylinderEnvironment('),source.indexOf('    const sceneDrawers=')));
+    current.run(`const testRenderer=createCylinderRenderer({gl,program:()=>cylinder,screenVAO,settings,$,cylinder:cylinderController},false);function drawCylinder(t,w,h){testRenderer.draw(t,w,h,testRenderer.frame(t));}`);
     current.run('drawCylinder(0,1920,1080)');assert.equal(current.run('drawnVertices.at(-1)'),74496);
     current.change('cyl-inside',true);current.run('drawCylinder(0,1920,1080)');
-    assert.equal(current.run('window.derelictCylinderSources.ramaIslandVertexCount'),27648);
+    assert.equal(current.run('cylinderSources.ramaIslandVertexCount'),27648);
     assert.equal(current.run('drawnVertices.at(-1)'),122880+32*20*36+18720+27648+3*4*36+44352);
 });
 

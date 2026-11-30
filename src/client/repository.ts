@@ -16,6 +16,7 @@ export interface ProjectRepository {
   save(project: Project): Promise<Project>;
   renameProject(id: string, name: string, revision: number): Promise<Project>;
   duplicate(id: string, revision: number): Promise<Project>;
+  delete(id:string,revision:number):Promise<void>;
 }
 export class LocalProjectRepository implements ProjectRepository {
   async list() { return (await request('/api/projects')).json() as Promise<{ projects: ProjectSummary[]; errors: string[]; directory: string }>; }
@@ -24,6 +25,7 @@ export class LocalProjectRepository implements ProjectRepository {
   async save(project: Project) { return projectSchema.parse(await (await request(`/api/projects/${project.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(project) })).json()); }
   async renameProject(id: string, name: string, revision: number) { return projectSchema.parse(await (await request(`/api/projects/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, revision }) })).json()); }
   async duplicate(id: string, revision: number) { return projectSchema.parse(await (await request(`/api/projects/${id}/duplicate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision }) })).json()); }
+  async delete(id:string,revision:number) { await request(`/api/projects/${id}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision})}); }
   audioUrl(project: Project) { return project.audio ? `/api/projects/${project.id}/audio?hash=${project.audio.hash}` : null; }
   async importAudio(id: string, file: File, duration: number) {
     return audioSchema.parse(await (await request(`/api/projects/${id}/audio?${new URLSearchParams({ name: file.name, duration: String(duration) })}`, {

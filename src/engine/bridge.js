@@ -4,21 +4,25 @@ function createStudioBridge(onChange) {
 const numericControls = Object.keys(defaults);
 const controlRoots = [$('dock'), $('export-controls'), $('player-controls')].filter(Boolean);
 const allControls = selector => [...new Set(controlRoots.flatMap(root => [...(root.querySelectorAll?.(selector) ?? [])]))];
-const optionControls = allControls('select,input[type="checkbox"]');
-window.ramaExportControls = () => allControls('input,select,button');
+const optionControls = allControls('select,input[type="checkbox"],input[type="color"],input[type="text"],textarea');
+window.ramaExportControls = () => allControls('input,select,textarea,button');
 let applyingProject = false, pendingPlayback = null, currentPluginId = $('render-mode').value;
 const emptyBeat = () => ({pulse:0,wave:0,radius:0,id:0,age:0,strength:0});
 
 function capturePlugin(pluginId) {
-    const owns = id => pluginId !== 'spectrum' ? id.startsWith('cyl-') : !id.startsWith('cyl-');
+    const definition=pluginFor(pluginId);
+    if(!definition)return structuredClone(unavailableState);
+    const declared = (plugin,id) => plugin.parameters.some(parameter=>parameter.id===id)||Object.hasOwn(plugin.defaults??{},id)||Object.hasOwn(plugin.numericDefaults??{},id);
+    const owns = id => declared(definition,id) || (!plugins.some(plugin=>plugin.family!==definition.family&&declared(plugin,id)) &&
+        (definition.family==='cylinder'?id.startsWith('cyl-'):definition.family==='spectrum'?!id.startsWith('cyl-'):false));
     const controls = {};
     for (const id of numericControls) if (owns(id)) controls[id] = settings[id];
     for (const control of optionControls) {
         if (['render-mode','high-precision'].includes(control.id) || !owns(control.id)) continue;
         controls[control.id] = control.type === 'checkbox' ? control.checked : control.value;
     }
-    if (pluginId === 'spectrum') return {controls};
-    controls['cyl-inside'] = pluginId === 'inside-rama';
+    if (definition.family !== 'cylinder') return {controls,...definition.captureState?.()};
+    controls['cyl-inside'] = definition.defaults?.['cyl-inside']??false;
     return {controls,
         camera: {position:[...insideCamera.position],forward:[...insideCamera.forward],up:[...insideCamera.up]},
         rotation: {time:cylinderRotation.time,angles:[...cylinderRotation.angles]},
@@ -27,29 +31,22 @@ function capturePlugin(pluginId) {
 }
 // Capture HTML/numeric defaults once; missing fields in a new instance never
 // inherit values from the previously selected instance.
-const initialStates = {spectrum:capturePlugin('spectrum'),cylinder:capturePlugin('cylinder')};
-initialStates['inside-rama'] = structuredClone(initialStates.cylinder);
-initialStates['inside-rama'].controls['cyl-inside'] = true;
-initialStates['inside-rama'].controls['cyl-style'] = '9';
+let unavailableState={controls:{}};
+const initialStates=Object.fromEntries(plugins.map(plugin=>{const state=capturePlugin(plugin.id);Object.assign(state.controls,plugin.defaults??{});return [plugin.id,state];}));
 // The retained renderer shares one cylinder branch; scene identity fixes its view.
-const resetControls = $('reset').onclick;
-$('reset').onclick = () => {
-    resetControls();
-    if(currentPluginId === 'inside-rama') {
-        $('cyl-inside').checked = true;
-        $('cyl-style').value = '9';
-        updateCylinderCameraMode();
-    }
-    updateRenderMode();
-};
+$('reset').onclick=()=>applyPlugin(currentPluginId,initialStates[currentPluginId]??{controls:{}});
 function applyPlugin(pluginId, state) {
     applyingProject = true;
     try {
-        cameraKeys.clear();
+        cameraKeys.clear();automationCurves={};
+        const definition=pluginFor(pluginId);
+        activePluginId=currentPluginId=pluginId;
+        if(!definition){unavailableState=structuredClone(state);updateRenderMode();return;}
+        definition.updateControls?.(sceneControlContext());
         const baseline = structuredClone(initialStates[pluginId]);
-        const values = {...baseline.controls,...state.controls};
+        const values = {...baseline.controls,...state.controls,...(definition.family==='cylinder'?{'cyl-inside':definition.defaults?.['cyl-inside']??false}:{})};
         currentPluginId = pluginId;
-        $('render-mode').value = pluginId === 'spectrum' ? 'spectrum' : 'cylinder';
+        $('render-mode').value = definition.family;
         const owns = id => Object.hasOwn(baseline.controls,id);
         // Set all values before dependencies and use physical roughness units.
         for (const id of numericControls.filter(owns)) {
@@ -58,30 +55,32 @@ function applyPlugin(pluginId, state) {
             const minimum = id === 'eq-bands' ? 3 : Number(control.min);
             const maximum = Number(control.max), step = Number(control.step);
             let bounded = Math.max(minimum,Math.min(maximum,value));
-            if (step > 0) bounded = minimum + Math.round((bounded-minimum)/step)*step;
+            if (step > 0) bounded = Number((minimum + Math.round((bounded-minimum)/step)*step).toPrecision(12));
             control.value = settingToControl(id,Math.max(minimum,Math.min(maximum,bounded)));
             settings[id] = controlToSetting(id,Number(control.value));
         }
         for (const control of optionControls.filter(control => owns(control.id))) {
             const value = values[control.id];
             if (control.type === 'checkbox' && typeof value === 'boolean') control.checked = value;
-            else if (typeof value === 'string' && [...control.options].some(option => option.value === value)) control.value = value;
+            else if (typeof value === 'string' && (control.tagName !== 'SELECT' || [...control.options].some(option => option.value === value))) control.value = value;
         }
-        if(pluginId !== 'spectrum') $('cyl-inside').checked = pluginId === 'inside-rama';
+        if(definition.family==='cylinder') $('cyl-inside').checked=definition.defaults?.['cyl-inside']??false;
         for (const id of numericControls.filter(owns)) $(id).oninput();
         for (const control of optionControls.filter(control => owns(control.id))) control.onchange?.();
-        if (pluginId !== 'spectrum') {
+        if (definition.family==='cylinder') {
             Object.assign(cylinderRotation, structuredClone(state.rotation ?? baseline.rotation), {speed:settings['cyl-speed'],axes:['x','y','z'].map(axis=>$('cyl-axis-'+axis).checked)});
             Object.assign(cylinderOrbit, structuredClone(state.orbit ?? baseline.orbit), {speed:settings['cyl-orbit']});
             Object.assign(cylinderInsideOrbit, structuredClone(state.insideOrbit ?? baseline.insideOrbit), {speed:$('cyl-inside-orbit').checked?settings['cyl-inside-orbit-speed']:0});
             restoreInsideCamera(state.camera ?? baseline.camera);
         }
         updateRenderMode();
+        definition.updateControls?.(sceneControlContext());
+        definition.restoreState?.(state,sceneControlContext());
         // Scene changes during offline export must not unlock dependent controls.
-        if(exportState.active)for(const control of allControls('input,select,button'))if(control.id!=='export-cancel')control.disabled=true;
+        if(exportState.active)for(const control of allControls('input,select,textarea,button'))if(control.id!=='export-cancel')control.disabled=true;
     } finally { applyingProject = false; }
 }
-function notifyProject(event) { if(event?.target?.closest?.('[data-timeline-view]'))return; if (!applyingProject && !exportState.active) onChange(event?.target?.id); }
+function notifyProject(event) { pluginFor(currentPluginId)?.updateControls?.(sceneControlContext()); if(event?.target?.closest?.('[data-timeline-view]'))return; if (!applyingProject && !exportState.active) onChange(event?.target?.id); }
 window.derelictSaveSettings = notifyProject;
 for (const root of controlRoots) for (const event of ['input','change']) root.addEventListener(event,notifyProject);
 $('reset').addEventListener('click',notifyProject);
@@ -92,7 +91,8 @@ music.addEventListener('loadedmetadata', () => {
     pendingPlayback = null;
     updatePlayer();
 });
-function applyAutomation(values, motion = {}) {
+function applyAutomation(values, motion = {}, curves = {}) {
+        automationCurves=curves;
         applyingProject=true;
         try {
             for(const [id,value] of Object.entries(values)){
@@ -112,12 +112,12 @@ return {
         clipRange:window.derelictExportRange.get(),highPrecision:$('high-precision').checked}),
     applyPlugin,
     beginTransition() {
-        const pluginId=currentPluginId,state=capturePlugin(pluginId),keys=[...cameraKeys];
-        const disabled=allControls('input,select,button').map(control=>[control,control.disabled]);
+        const pluginId=currentPluginId,state=capturePlugin(pluginId),keys=[...cameraKeys],curves=automationCurves;
+        const disabled=allControls('input,select,textarea,button').map(control=>[control,control.disabled]);
         return {state,apply:applyPlugin,restore(){
             applyPlugin(pluginId,state);
-            applyAutomation(Object.fromEntries(Object.entries(state.controls).filter(([id,value])=>numericControls.includes(id)&&typeof value==='number')),state);
-            if(pluginId!=='spectrum'){
+            applyAutomation(Object.fromEntries(Object.entries(state.controls).filter(([id,value])=>numericControls.includes(id)&&typeof value==='number')),state,curves);
+            if(pluginFor(pluginId)?.family==='cylinder'){
                 cylinderRotation.speed=settings['cyl-speed'];cylinderOrbit.speed=settings['cyl-orbit'];
                 cylinderInsideOrbit.speed=$('cyl-inside-orbit').checked?settings['cyl-inside-orbit-speed']:0;
             }
@@ -126,6 +126,7 @@ return {
         }};
     },
     applyAutomation,
+    setExportPreparation(prepare){window.derelictPrepareExport=prepare;},
     setSceneResolver(resolve) { prepareSceneFrame=resolve; },
     pause() { music.pause(); },
     setSceneEnabled(enabled) { sceneEnabled=enabled;cameraKeys.clear();updatePlayer(); },
@@ -148,10 +149,7 @@ return {
         } finally { applyingProject=false; }
     },
     setAnalysis(analysis) {
-        spectrum = analysis;
-        samples = analysis?.samples ?? null;
-        bandLevels = calibrateBands(spectrum,samples);
-        beatAt = samples ? createBeatEffects(readLowEnd({...spectrum,samples})) : emptyBeat;
+        spectrumRuntime.setAnalysis(analysis);
     },
     get ready() { return renderer !== null; },
     get exporting() { return exportState.active; },

@@ -26,6 +26,11 @@ export function createApi(store: ProjectStore) {
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).parse(request.body);
     return reply.code(201).send(await store.create(name));
   });
+  app.delete<{Params:{id:string}}>('/api/projects/:id',async(request,reply)=>{
+    const {revision}=z.object({revision:z.number().int().nonnegative()}).strict().parse(request.body);
+    await store.delete(request.params.id,revision);
+    return reply.code(204).send();
+  });
   app.get<{ Params: { id: string } }>('/api/projects/:id', request => store.load(request.params.id));
   app.put<{ Params: { id: string } }>('/api/projects/:id', request => store.save(request.params.id, request.body));
   app.patch<{ Params: { id: string } }>('/api/projects/:id', request => {

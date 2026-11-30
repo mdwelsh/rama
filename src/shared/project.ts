@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { plugins as installedPlugins, pluginFor } from '../plugins/registry.js';
 import { automationLaneSchema } from './automation.js';
 import { parameterById, parameterBelongsToPlugin } from './parameters.js';
 import { MAX_SCENE_CUTS, putCut, transitionSchema } from './cuts.js';
 import { assignSceneColors, SCENE_COLORS } from './scene-colors.js';
 
-export const pluginIds = ['spectrum', 'cylinder', 'inside-rama'] as const;
-export type PluginId = typeof pluginIds[number];
+export const pluginIds: readonly string[] = installedPlugins.map(plugin => plugin.id);
+export type PluginId = string;
 const vector = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const anchor = z.object({ time: z.number().min(0).max(86400), angle: z.number().finite() });
 export const pluginStateSchema = z.object({
-  controls: z.record(z.union([z.number().finite(), z.string().max(100), z.boolean()])),
+  controls: z.record(z.union([z.number().finite(), z.string().max(10000), z.boolean()])),
   camera: z.object({ position: vector, forward: vector, up: vector }).optional(),
   rotation: z.object({ time: z.number().min(0).max(86400), angles: vector }).optional(),
   orbit: anchor.optional(),
@@ -32,14 +33,14 @@ export const projectSchema = z.object({
   audio: audioSchema.nullable(),
   plugins: z.array(z.object({
     id: z.string().uuid(),
-    pluginId: z.enum(pluginIds),
+    pluginId: z.string().regex(/^[a-z][a-z0-9-]*$/).max(100),
     name: z.string().trim().min(1).max(120),
     color: z.string().regex(/^#[a-f0-9]{6}$/i).transform(value => value.toLowerCase()).optional(),
     settingsVersion: z.literal(1),
     state: pluginStateSchema,
     automation: z.record(automationLaneSchema).default({}),
   }).transform(plugin => {
-    if (plugin.pluginId === 'spectrum') return plugin;
+    if (!['cylinder','inside-rama'].includes(plugin.pluginId)) return plugin;
     const inside = plugin.pluginId === 'inside-rama' || plugin.state.controls['cyl-inside'] === true;
     const pluginId = inside ? 'inside-rama' as const : 'cylinder' as const;
     const legacyName = /^Floating cylinder( copy(?: \d+)?)?$/i.exec(plugin.name);
@@ -61,6 +62,7 @@ export const projectSchema = z.object({
   if (project.plugins.length ? !project.plugins.some(p => p.id === project.activePluginId) : project.activePluginId !== null)
     ctx.addIssue({ code: 'custom', message: 'Active plugin must belong to the project' });
   for (const plugin of project.plugins) for (const [id, lane] of Object.entries(plugin.automation)) {
+    if (!pluginFor(plugin.pluginId)) continue; // Preserve unavailable plugins for later reinstallation.
     const parameter = parameterById.get(id);
     if (!parameter || !parameterBelongsToPlugin(parameter, plugin.pluginId) || [lane.base, ...lane.points.map(point => point.value)].some(value => value < parameter.min || value > parameter.max))
       ctx.addIssue({ code: 'custom', message: 'Invalid automated scene parameter or value' });
@@ -101,11 +103,11 @@ export type AnalysisMetadata = z.infer<typeof analysisSchema>;
 export type AudioAnalysis = AnalysisMetadata & { samples: Uint8Array };
 
 export function createProject(name: string): Project {
-  const now = new Date().toISOString(), instanceId = crypto.randomUUID();
+  const now = new Date().toISOString(), instanceId = crypto.randomUUID(), first=installedPlugins[0];
   return projectSchema.parse({
     schemaVersion: 1, id: crypto.randomUUID(), name, revision: 0, createdAt: now, updatedAt: now,
-    audio: null, plugins: [{ id: instanceId, pluginId: 'cylinder', name: 'Outside Rama', color: SCENE_COLORS[0], settingsVersion: 1, state: { controls: {} } }],
-    activePluginId: instanceId, cutsVersion: 1, cuts: [{ time: 0, sceneId: instanceId }], output: { highPrecision: false },
+    audio: null, plugins: first ? [{ id: instanceId, pluginId: first.id, name: first.name, color: SCENE_COLORS[0], settingsVersion: 1, state: { controls: {} } }] : [],
+    activePluginId: first ? instanceId : null, cutsVersion: 1, cuts: first ? [{ time: 0, sceneId: instanceId }] : [], output: { highPrecision: false },
     editor: { playbackTime: 0, clipRange: { start: 0, end: null } },
   });
 }

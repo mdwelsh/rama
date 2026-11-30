@@ -1,4 +1,4 @@
-"use strict";
+import { starsSource } from './stars.js';
 // Capped outer cylinder; Rama has a capsule interior, raised blocks and three trench lights.
 // Analytic normals and fragment grid coverage keep shading smooth at export sizes.
 // Shared centerline for visible tube geometry and sampled illumination.
@@ -56,7 +56,7 @@ bool ramaWaterAt(vec3 p,float r){
 }
 `;
 // Canonical normalized triangular-prism mesh, shared with geometry validation.
-const ramaTriangularBuilding = (()=>{
+export const ramaTriangularBuilding = (()=>{
     const footprint=[[-.5,-.5],[.5,-.5],[-.5,.5]],vertices=[],uv=[];
     const corners=[[0,0],[0,1],[1,0],[1,0],[0,1],[1,1]];
     for(let edge=0;edge<3;edge++)for(const [x,y] of corners){
@@ -107,7 +107,7 @@ float ramaSlantHeight(float coordinate,float width,float taper,float high,int di
     return (offset-float(direction)*coordinate*width)/(1.-float(direction)*coordinate*taper);
 }
 `;
-window.derelictCylinderSources = {
+export const cylinderSources = {
     vertexCount: 128*96*6 + 2*128*3,
     ramaVertexCount: 128*96*6 + 2*128*32*6,
     ramaLightVertexCount: 3*65*16*6,
@@ -430,7 +430,7 @@ uniform vec4 ramaGeometry;
 uniform vec3 rotation;
 uniform vec2 grid;
 uniform int style;
-${window.derelictStarsSource}
+${starsSource}
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 occupied;
 vec3 spectrumColor(float t){return .5+.5*cos(6.2831853*(t+vec3(0.,.33,.67)));}

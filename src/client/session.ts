@@ -33,7 +33,24 @@ export class StudioSession {
   getSnapshot = () => this.value;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private update(change: Partial<Snapshot>) { this.value = { ...this.value, ...change }; for (const listener of this.listeners) listener(); }
-  attach(engine: Engine) { this.engine = engine; engine.setSceneResolver(this.prepareFrame); }
+  attach(engine: Engine) { this.engine = engine; engine.setSceneResolver(this.prepareFrame);engine.setExportPreparation?.(this.prepareExport); }
+  private prepareExport=async(start:number,end:number)=>{
+    const project=this.value.project;if(!project)return;
+    const used=new Set<string>();
+    const collect=(time:number)=>{
+      if(!project.cuts.length){if(project.activePluginId)used.add(project.activePluginId);return;}
+      const plan=transitionPlanAt(time,project.initialSceneId,project.cuts);
+      if(plan.baseSceneId)used.add(plan.baseSceneId);
+      for(const layer of plan.layers)used.add(layer.sceneId);
+    };
+    collect(start);collect(end);
+    for(const cut of project.cuts){
+      const half=(cut.transition?.type!=='none'?cut.transition?.duration??0:0)/2;
+      if(cut.time+half<start||cut.time-half>end)continue;
+      collect(Math.max(start,cut.time-half));collect(Math.min(end,cut.time));collect(Math.min(end,cut.time+half));
+    }
+    await Promise.all(project.plugins.filter(scene=>used.has(scene.id)).map(scene=>pluginFor(scene.pluginId)?.prepareState?.(scene.state)));
+  };
   private prepareFrame = (time: number, exporting: boolean): TransitionFrame | void => {
     if (this.applying || this.value.busy || !this.engine || !this.value.project) return;
     const project = this.value.project;
@@ -47,7 +64,7 @@ export class StudioSession {
       const scene = latest.plugins.find(plugin => plugin.id === id);
       this.applying = true;
       try {
-        this.engine.setSceneEnabled(!!scene);
+        this.engine.setSceneEnabled(!!scene&&!!pluginFor(scene.pluginId));
         if (scene) this.engine.applyPlugin(scene.pluginId, scene.state);
         this.displayedPluginId = id;
       } finally { this.applying = false; }
@@ -73,7 +90,7 @@ export class StudioSession {
     if(scene){
       const values: Record<string,number> = {}, motion: Pick<PluginState,'rotation'|'orbit'|'insideOrbit'> = {};
       for(const [parameterId,lane] of Object.entries(scene.automation)){
-        const parameter=parameterById.get(parameterId)!;
+        const parameter=parameterById.get(parameterId);if(!parameter)continue;
         const value=automationAt(lane,time);
         // Discrete geometry parameters stay integer; continuous lanes stay smooth.
         values[parameterId]=parameter.step>=1 ? Math.max(parameter.min,Math.min(parameter.max,parameter.min+Math.round((value-parameter.min)/parameter.step)*parameter.step)) : value;
@@ -88,7 +105,7 @@ export class StudioSession {
         if(lane)motion[field]={time,angle:base.angle+(field==='insideOrbit'&&!scene.state.controls['cyl-inside-orbit']?0:automationIntegral(lane,base.time,time)*Math.PI/180)};
       }
       if('sides' in values&&!('eq-bands' in values))values['eq-bands']=Number(scene.state.controls['eq-bands']??48);
-      if(Object.keys(values).length)this.engine!.applyAutomation(values,motion);
+      this.engine!.applyAutomation(values,motion,scene.automation);
     }
   }
   report(error: unknown) { this.update({ error: error instanceof Error ? error.message : String(error) }); }
@@ -140,6 +157,7 @@ export class StudioSession {
     }
     for(const [id,lane] of Object.entries(automation))state.controls[id]=lane.base;
     if(automation['sides']&&!automation['eq-bands']&&scene&&controlId!=='eq-bands')state.controls['eq-bands']=scene.state.controls['eq-bands']??48;
+    if(automation['sl-rotation-speed']&&scene)state.rotation=scene.state.rotation;
     if(automation['cyl-speed']&&scene&&!controlId?.startsWith('cyl-axis-'))state.rotation=scene.state.rotation;
     if(automation['cyl-orbit']&&scene)state.orbit=scene.state.orbit;
     if(automation['cyl-inside-orbit-speed']&&scene&&controlId!=='cyl-inside-orbit')state.insideOrbit=scene.state.insideOrbit;
@@ -147,7 +165,9 @@ export class StudioSession {
       editor: { playbackTime, clipRange }, output: { highPrecision } };
     if (JSON.stringify(next) !== JSON.stringify(project)) this.changed(next);
   };
+  private deleting = false;
   save(): Promise<void> {
+    if (this.deleting) return this.saving ?? Promise.resolve();
     if (!this.value.exporting) this.capture();
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.saving) return this.saving;
@@ -186,7 +206,7 @@ export class StudioSession {
       this.auditionTime = null;
       this.displayedPluginId = project.activePluginId;
       const active = project.plugins.find(p => p.id === project.activePluginId);
-      this.engine.setSceneEnabled(!!active);
+      this.engine.setSceneEnabled(!!active&&!!pluginFor(active.pluginId));
       if (active) this.engine.applyPlugin(active.pluginId, active.state);
       this.engine.setOutput(project.output.highPrecision);
       this.engine.setEditor(project.editor);
@@ -243,6 +263,28 @@ export class StudioSession {
       document.title = 'Rama · Video Studio';
     } finally { this.applying = false; }
   }
+  async deleteProject():Promise<boolean> {
+    if(!this.value.project||this.value.busy||this.value.exporting||this.engine?.exporting)return false;
+    this.deleting = true;
+    this.update({busy:true,error:'',status:'Deleting project…'});
+    if(this.timer){clearTimeout(this.timer);this.timer=null;}
+    try{
+      if(this.saving)await this.saving;
+      const project=this.value.project!;
+      this.update({status:'Deleting project…'});
+      await this.repository.delete(project.id,project.revision);
+      this.applying=true;
+      try{
+        this.engine?.setAudio(null);this.engine?.setAnalysis(null);this.engine?.setSceneEnabled(false);
+        this.displayedPluginId=null;this.auditionTime=null;this.renderingExport=false;
+        this.update({project:null,projects:this.value.projects.filter(item=>item.id!==project.id),dirty:false,status:'Ready',waveform:null,beats:null,automationEditor:null,selectedCutTime:null});
+        document.title='Rama · Video Studio';
+      }finally{this.applying=false;}
+      try{await this.refresh();}catch(error){this.report(error);}
+      return true;
+    }catch(error){this.report(error);this.update({status:'Delete failed · project remains open'});return false;}
+    finally{this.deleting=false;this.update({busy:false});}
+  }
   private captureAfterCommand() {
     const wasBusy = this.value.busy;
     this.value = { ...this.value, busy: false };
@@ -271,7 +313,7 @@ export class StudioSession {
     if (!plugin) return;
     this.auditionTime = engine.timelineState().time;
     this.displayedPluginId = id;
-    engine.setSceneEnabled(true);
+    engine.setSceneEnabled(!!pluginFor(plugin.pluginId));
     engine.applyPlugin(plugin.pluginId, plugin.state);
     this.changed({ ...current, activePluginId: id });
     this.captureAfterCommand();
@@ -280,6 +322,7 @@ export class StudioSession {
     if (!this.value.project || !this.engine || this.value.busy || this.value.exporting || this.value.project.plugins.length >= 100) return;
     this.capture();
     const project = this.value.project!, definition = pluginFor(pluginId), id = crypto.randomUUID();
+    if(!definition)return;
     const instance = { id, pluginId, name: definition.name, color: nextSceneColor(project.plugins.map(p => p.color)), settingsVersion: 1 as const, automation: {}, state: { controls: {} } };
     this.engine.pause();
     this.auditionTime = this.engine.timelineState().time;
@@ -308,7 +351,7 @@ export class StudioSession {
       color: nextSceneColor(project.plugins.map(plugin => plugin.color)), automation: {} };
     this.auditionTime = engine.timelineState().time;
     this.displayedPluginId = copy.id;
-    engine.setSceneEnabled(true);
+    engine.setSceneEnabled(!!pluginFor(copy.pluginId));
     engine.applyPlugin(copy.pluginId, copy.state);
     this.changed({ ...project, plugins: [...project.plugins.slice(0, index + 1), copy, ...project.plugins.slice(index + 1)], activePluginId: copy.id });
     this.closeAutomation();
@@ -327,7 +370,7 @@ export class StudioSession {
       activePluginId = next?.id ?? null;
       this.displayedPluginId = activePluginId;
       this.auditionTime = this.engine.timelineState().time;
-      this.engine.setSceneEnabled(!!next);
+      this.engine.setSceneEnabled(!!next&&!!pluginFor(next.pluginId));
       if (next) this.engine.applyPlugin(next.pluginId, next.state);
     }
     this.changed({ ...project, plugins: remaining, activePluginId,

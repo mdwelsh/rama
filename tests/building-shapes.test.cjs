@@ -4,9 +4,10 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const source=fs.readFileSync(path.join(__dirname,'../floating-cylinder.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../src/plugins/shared/cylinder-shaders.ts'),'utf8');
 const context=vm.createContext({window:{derelictStarsSource:''}});
-vm.runInContext(source,context);
+vm.runInContext(require('./helpers/engine.cjs').runtimeCode,context);
+vm.runInContext('const {ramaTriangularBuilding}=PluginRuntime',context);
 const mesh=JSON.parse(vm.runInContext('JSON.stringify(ramaTriangularBuilding)',context));
 
 // Evaluate the actual scalar GLSL shape hash with 32-bit integer multiplication.

@@ -1,7 +1,6 @@
-"use strict";
 // One deterministic spherical catalogue, sampled by both the background and the
 // cylinder's reflected rays. Rows have fewer cells toward the poles for even density.
-window.derelictStarsSource = `
+export const starsSource = `
 uniform bool starsEnabled,cameraInside;
 uniform float starDistance,starDensity,starBrightness,starColoration,starGlow,cameraFocalScale;
 uniform vec3 starCenter,cameraEye,cameraRight,cameraUp,cameraBack;

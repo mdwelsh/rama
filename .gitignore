@@ -11,3 +11,6 @@
 !.env.example
 *.log
 .DS_Store
+
+# Build-time plugin discovery
+/src/plugins/installed.ts

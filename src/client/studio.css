@@ -227,3 +227,36 @@ button.primary:not(:disabled):hover{background:#e1f6c7}
 
 .transition-fields .bloom-strength input { width: 120px; padding: 0; accent-color: #bdd99e; }
 .bloom-strength output { min-width: 40px; font-variant-numeric: tabular-nums; }
+
+.home-brand-row{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.sidebar-actions{display:flex;align-items:center;align-self:flex-start;gap:7px}
+.github-link{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex-shrink:0;color:#95a58f;border-radius:4px}
+.github-link svg{width:18px;height:18px}
+.github-link:hover,.github-link:focus-visible{color:#d4edb2;background:#ffffff09}
+.home-brand-row .github-link{width:32px;height:32px}
+.home-brand-row .github-link svg{width:22px;height:22px}
+
+.project-delete{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;padding:4px;flex-shrink:0;background:transparent;border-color:transparent;color:#a18c85}
+.project-delete svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.project-delete:hover{color:#edb0a0;background:#683d3455}
+.delete-project-dialog{color:#e4e8df;margin:auto}
+.delete-project-dialog::backdrop{background:#02070bb8;backdrop-filter:blur(8px)}
+.delete-project-dialog h2{font-size:21px;font-weight:500;margin-top:0;overflow-wrap:anywhere}
+.delete-project-dialog p{color:#b5beb8;line-height:1.6}
+.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+button.danger{background:#8e3f34;border-color:#b46355;color:#fff1e9}
+
+.plugin-controls{display:flex;flex-direction:column;gap:5px}
+.scene-controls #dock .plugin-controls label:has(textarea){display:flex;flex-direction:column;align-items:stretch}
+.scene-controls #dock .plugin-controls textarea{width:100%!important;min-height:65px;max-height:180px!important;resize:vertical;background:#10191c;color:#e4e8df;border:1px solid #435143;border-radius:4px;padding:7px;font:inherit}
+.scene-controls #dock .plugin-controls select{max-width:100%;grid-column:2/4}
+
+.text-font-field{display:flex;flex-direction:column;gap:6px;margin:4px 0;font-size:10px}
+.google-font-picker{min-width:0;width:100%}
+.google-font-picker input{width:100%!important;max-width:none;background:#10191c;color:#e4e8df;border:1px solid #435143;border-radius:4px;padding:7px}
+.google-font-picker .fontpicker{width:100%;font-size:12px}
+.google-font-picker .fontpicker__popout{background:#172026;color:#e4e8df;max-height:260px;z-index:50}
+.google-font-picker small,.font-load-error{display:block;color:#a8b79d;font-size:10px;line-height:1.5;margin-top:5px}
+.font-load-error button{margin-top:5px}
+
+.scene-controls #dock input[type=color]{width:100%;height:25px;padding:2px;background:#10191c;border:1px solid #435143;border-radius:4px;cursor:pointer}

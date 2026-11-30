@@ -33,6 +33,7 @@ try {
   assert.equal(await page.evaluate(() => document.fonts.check('700 24px "Science Gothic"')), true);
   assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/rama-icon.svg');
   assert.equal(await page.locator('.rama-icon').first().getAttribute('src'), '/rama-icon.svg');
+  assert.equal(await page.locator('.home-brand-row .github-link').getAttribute('href'),'https://github.com/mdwelsh/rama');
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await page.getByRole('textbox', { name: 'Project name' }).fill('Browser smoke project');
   await page.getByRole('button', { name: 'Create project', exact: true }).click();
@@ -230,6 +231,19 @@ try {
   const insideScene = saved.plugins.find(scene => scene.pluginId === 'inside-rama');
   assert.equal(insideScene.name, 'Inside Rama');
   await page.screenshot({ path: path.join(directory, 'studio.png') });
+  assert.equal(await page.locator('.sidebar-actions .github-link').getAttribute('href'),'https://github.com/mdwelsh/rama');
+  await page.getByRole('button',{name:'Delete project',exact:true}).click();
+  await page.getByRole('dialog').waitFor();
+  assert.ok((await page.getByRole('dialog').textContent()).includes('This cannot be undone.'));
+  assert.equal(await page.getByRole('button',{name:'Cancel',exact:true}).evaluate(button=>button===document.activeElement),true);
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(JSON.parse(await readFile(manifest,'utf8')).id,projectId);
+  await page.getByRole('button',{name:'Delete project',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Delete project',exact:true}).click();
+  await page.getByRole('heading',{name:'Projects',exact:true}).waitFor();
+  await assert.rejects(readFile(manifest),/ENOENT/);
+  assert.equal(await page.locator('.project-library .project-card').count(),1);
+  assert.equal(JSON.parse(await readFile(path.join(directory,copyId,'project.rama.json'),'utf8')).id,copyId);
   assert.deepEqual(errors, []);
   console.log('Browser smoke passed: create/save/reopen, instance isolation, audio analysis, preview, and supported exports.');
 } finally {

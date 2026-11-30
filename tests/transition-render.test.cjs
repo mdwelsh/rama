@@ -63,7 +63,7 @@ test('Spectrum rebinds the scene mask after transition passes to prevent outgoin
       return()=>{};
     }});
     const context={gl,floating,output:'outgoing-fbo',width:640,height:360,seconds:10,highPrecision:false,
-      composite:{p:{},u:new Proxy({},{get:(_target,key)=>key})},settings:new Proxy({},{get:()=>1}),
+      composite:{p:{},u:new Proxy({},{get:(_target,key)=>key})},frame:{glow:1,outlineBrightness:0,sides:33,size:1,raster:false,rasterDensity:360,echoes:1,echoSpacing:1},sceneRenderer:{},settings:new Proxy({},{get:()=>1}),
       scene:{texture:'scene',maskTexture:'mask'},pong:{texture:'bloom'},laserScene:{texture:'laser'},laserPong:{texture:'laser-glow'},
       silhouette:false,interiorOpaque:false,laserActive:false,beat:{radius:0,wave:0,pulse:0,id:0},impact:0,distortion:0,effect:'off',
       bindTexture(texture,unit){textures.set(unit,texture);},polygonSideCount:()=>33,cylinderEnvironment(){},

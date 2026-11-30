@@ -55,11 +55,13 @@ test('unsupported and rejected float framebuffers fall back without repeated flo
 
 
 test('assembled composite owns its display helper and precision uniform; laser shader stays independent',()=>{
-    const context=vm.createContext({window:{derelictStarsSource:''}});
-    const definitions=source.slice(source.indexOf('const shapeSource ='),source.indexOf('function startRenderer()'));
+    const context=vm.createContext({});
+    vm.runInContext(require('./helpers/engine.cjs').runtimeCode,context);
+    vm.runInContext('const {shapeSource,starsSource}=PluginRuntime',context);
+    const definitions=source.slice(source.indexOf('const blurFragment='),source.indexOf('function startRenderer()'));
     vm.runInContext(definitions,context);
     const composite=vm.runInContext('compositeFragment',context);
-    const laser=vm.runInContext('laserFragment',context);
+    const laser=fs.readFileSync(path.join(__dirname,'../src/plugins/spectrum/shaders.ts'),'utf8').split('export const laserFragment=')[1];
     assert.match(composite,/uniform bool [^;]*\bhighPrecision\b/);
     assert.match(composite,/vec3 displayColor\(vec3 radiance\)/);
     assert.ok(composite.indexOf('vec3 displayColor(')<composite.indexOf('void main()'));

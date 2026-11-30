@@ -13,10 +13,11 @@ The root JavaScript renderer modules are active inputs to the Vite adapter.
 - Run `npm run dev` for the Vite/TypeScript/React UI and local Fastify API.
   `npm run build` emits frontend/server builds; `npm start` serves the build.
   Start with `src/client/session.ts`, `src/shared/project.ts`, and `src/server/`.
-  Existing WebGL renderer files remain JavaScript behind `src/engine/bridge.js`.
+  Scene renderers/shaders/camera logic are strict TS under `src/plugins/`; shared
+  compositor/transport/export code remains JS behind `src/engine/bridge.js`.
 - Preserve the spectrum disc/cylinder design, compact dock, and established defaults
-  unless the user asks to change them. Slowness's offline 60 FPS exporter is ported
-  here; its landscapes, text renderer, and terrain caches are not.
+  unless the user asks to change them. Slowness's offline 60 FPS exporter, seven landscapes, text renderer and terrain
+  caches are ported here. Death Process's main app modes are under `src/plugins/death-process/`.
 - Rendering modes are Spectrum tunnel, Outside Rama and Inside Rama. Keep each
   mode's controls/settings independent; switching retains values and Reset applies
   only to the active mode. Player and export controls are shared.
@@ -36,15 +37,19 @@ The root JavaScript renderer modules are active inputs to the Vite adapter.
 
 ## Implementation contracts
 
-- Vite assembles cylinder-stars → floating-cylinder → visualizer → video muxer →
+- Vite imports typed plugin services and assembles visualizer → video muxer →
   exports → bridge in one function scope (`virtual:rama-engine`). Preserve this
   shared binding contract until extraction. Project persistence is owned by the
   studio and local API. Export code still uses `window.DerelictMp4` and
   `window.derelict*` hooks. Keep new studio/server/shared code strict TypeScript.
+- SceneFrame.writesMask defaults false for color-only plugins. Cylinder and
+  Spectrum Tunnel opt in to attachment 1 occupancy; preserve per-scene draw-buffer
+  selection and clearing both attachments before drawing. WebGL rejects color-only
+  shaders when both scene attachments are active.
 - New mode changes must cover selector/metadata, visibility/reset, scene dispatch,
   and compositing. Cylinder's direct scene/bloom branch bypasses spectrum distortions,
-  rim, echoes, beat effects, and raster. Its shader module defines
-  `window.derelictCylinderSources` before renderer compilation.
+  rim, echoes, beat effects, and raster. Its shader module exports
+  `cylinderSources` from `src/plugins/shared/cylinder-shaders.ts`.
 - Cylinder rotates about its own center before world translation. Preserve anchored
   timeline rotation: speed/axis edits keep the current orientation and zero holds it.
   Do not accumulate frame deltas. X is right, Y up, Z toward the initial camera.
@@ -254,6 +259,8 @@ The root JavaScript renderer modules are active inputs to the Vite adapter.
   validation never overwrites the user's project files or configured preview.
 - Run `npm run typecheck`, `npm test`, and `npm run build`.
   `npm run test:browser` uses isolated Chrome/project data and requires ffprobe.
+  `npm run test:plugins:browser` checks imported modes with a self-contained local
+  fixture, separate Chrome profile and no project/API data.
 - Run `node --test tests/*.test.cjs` for shoreline math and controller checks.
 - Save/restore changes require adapter and session tests plus the inherited
   `tests/renderer-controls.test.cjs` controller/adapter harness. Filesystem/API tests

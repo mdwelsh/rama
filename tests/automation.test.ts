@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { automationAt, automationIntegral, moveAutomationPoint, AUTOMATION_EPSILON, automationLaneSchema, putAutomationPoint } from '../src/shared/automation';
+import { plugins } from '../src/plugins/registry';
 import { parameters } from '../src/shared/parameters';
 import { createProject, projectSchema } from '../src/shared/project';
 const point=(time:number,value:number)=>({id:crypto.randomUUID(),time,value});
@@ -30,7 +31,7 @@ test('project automation validates parameter ownership, bounds, anchor identity 
   assert.deepEqual(projectSchema.parse(legacy).plugins[0].automation,{});
 });
 test('automation parameter metadata matches all renderer sliders in physical units',()=>{
-  const html=readFileSync('src/engine/controls.html','utf8');
+  const html=readFileSync('src/engine/controls.html','utf8')+[...new Map(plugins.map(plugin=>[plugin.panelId,plugin.controlsHtml??''])).values()].join('');
   for(const parameter of parameters){
     const tag=html.match(new RegExp(`<input[^>]*id="${parameter.id}"[^>]*>`))![0];
     const attrs=Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
@@ -40,7 +41,7 @@ test('automation parameter metadata matches all renderer sliders in physical uni
   const controller=readFileSync('visualizer.js','utf8');
   const defaults=controller.match(/const defaults = \{([^\n]+)\};/)![1];
   const ids=[...defaults.matchAll(/(?:'([^']+)'|(\w+)):/g)].map(m=>m[1]??m[2]);
-  assert.deepEqual([...parameters.map(p=>p.id)].sort(),ids.sort());
+  assert.deepEqual([...parameters.map(p=>p.id)].sort(),[...new Set([...ids,...plugins.flatMap(plugin=>Object.keys(plugin.numericDefaults??{}))])].sort());
 });
 
 

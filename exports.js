@@ -113,11 +113,19 @@
         job.cancelled=true;job.stop?.();
     }
     $('export-cancel').onclick=cancel;
+    async function prepareResources(current,start,end){
+        if(!window.derelictPrepareExport)return;
+        try{await Promise.race([window.derelictPrepareExport(start,end),new Promise(resolve=>{current.stop=resolve;})]);}
+        finally{current.stop=null;}
+    }
     async function exportPng(width,height){
         if(job)return;
         let current;
         try{
             current=begin('png',music.currentTime);window.derelictCancelExport=cancel;
+            message('Preparing scene fonts…',0,true);
+            if(window.derelictPrepareExport)await prepareResources(current,exportState.time,exportState.time);
+            if(current.cancelled){message('PNG export cancelled.');return;}
             message(`Rendering ${width} × ${height} PNG…`,0,true);
             renderer.render(exportState.time,width,height);
             // Snapshot immediately after drawing, before the default WebGL buffer clears.
@@ -140,6 +148,9 @@
         try{
             if(!videoSupported())throw new Error('Frame-by-frame video export requires WebCodecs support, such as recent Chrome.');
             current=begin('video',start);window.derelictCancelExport=cancel;
+            message('Preparing scene fonts…',0,true);
+            if(window.derelictPrepareExport)await prepareResources(current,start,end);
+            if(current.cancelled){message('Video export cancelled.');return;}
             message('Preparing frame-by-frame 1080p / 60 FPS export…',0,true);
             await yieldToUI();
             const config=await encoderConfig();

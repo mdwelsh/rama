@@ -3,20 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "tsx src/server/main.ts --dev",
     "build": "npm run typecheck && vite build && tsc -p tsconfig.server.json",
     "start": "node dist/server/server/main.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts && node --test tests/*.test.cjs",
-    "test:browser": "npm run build && node tests/browser.mjs"
+    "test:browser": "npm run build && node tests/browser.mjs",
+    "plugins:discover": "node scripts/discover-plugins.mjs",
+    "predev": "npm run plugins:discover",
+    "pretypecheck": "npm run plugins:discover",
+    "pretest": "npm run plugins:discover",
+    "prebuild": "npm run plugins:discover",
+    "test:plugins:browser": "npm run plugins:discover && node tests/imported-modes.browser.mjs"
   },
   "dependencies": {
     "fastify": "4.23.2",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "zod": "3.23.8"
+    "zod": "3.23.8",
+    "react-fontpicker-ts": "1.0.0"
   },
   "devDependencies": {
     "@types/node": "20.8.2",
@@ -25,6 +34,7 @@
     "playwright": "1.38.0",
     "tsx": "3.12.7",
     "typescript": "5.6.3",
-    "vite": "5.2.11"
+    "vite": "5.2.11",
+    "esbuild": "0.17.19"
   }
 }

@@ -244,3 +244,20 @@ test('home-page rename and duplicate APIs validate revisions and preserve projec
   assert.equal(duplicated.statusCode,201);assert.notEqual(duplicated.json().id,project.id);
   assert.equal(duplicated.json().name,'Renamed copy');assert.equal((await store.load(project.id)).name,'Renamed');
 });
+
+test('project deletion requires the local client and current revision and removes only its own files',async t=>{
+  const store=await fixture(t),project=await store.create('Delete me'),other=await store.create('Keep me');
+  const audio=await store.importAudio(project.id,'test.wav',1,Buffer.from('copied audio'));
+  const saved=await store.save(project.id,{...project,audio});
+  const app=createApi(store);t.after(()=>app.close());const url=`/api/projects/${project.id}`,headers={'x-rama-client':'1'};
+  assert.equal((await app.inject({method:'DELETE',url,payload:{revision:saved.revision}})).statusCode,403);
+  assert.equal((await app.inject({method:'DELETE',url,headers,payload:{}})).statusCode,400);
+  assert.equal((await app.inject({method:'DELETE',url,headers,payload:{revision:0}})).statusCode,409);
+  assert.equal((await store.load(project.id)).id,project.id);
+  assert.equal((await app.inject({method:'DELETE',url,headers,payload:{revision:saved.revision}})).statusCode,204);
+  await assert.rejects(readFile(path.join(store.directory(project.id),'project.rama.json')),/ENOENT/);
+  await assert.rejects(readFile(path.join(store.directory(project.id),audio.file)),/ENOENT/);
+  assert.equal((await store.load(other.id)).name,'Keep me');
+  assert.deepEqual((await store.list()).projects.map(p=>p.id),[other.id]);
+  assert.equal((await app.inject({method:'DELETE',url,headers,payload:{revision:saved.revision}})).statusCode,404);
+});

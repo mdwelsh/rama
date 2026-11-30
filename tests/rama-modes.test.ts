@@ -11,8 +11,8 @@ test('Rama modes have independent identities and new projects start Outside Rama
   const project=createProject('Modes');
   assert.equal(project.plugins[0].pluginId,'cylinder');assert.equal(project.plugins[0].name,'Outside Rama');
   assert.equal(project.plugins[0].state.controls['cyl-inside'],false);
-  assert.equal(pluginFor('inside-rama').name,'Inside Rama');
-  assert.equal(pluginFor('cylinder').name,'Outside Rama');
+  assert.equal(pluginFor('inside-rama')!.name,'Inside Rama');
+  assert.equal(pluginFor('cylinder')!.name,'Outside Rama');
 });
 
 test('legacy inside scenes migrate without changing identity, parameters, cuts, camera or automation',()=>{
@@ -40,4 +40,14 @@ test('mode migration reads leave files intact and new Inside Rama mode round tri
   const saved=await store.save(project.id,migrated);
   assert.equal(saved.plugins[0].pluginId,'inside-rama');assert.deepEqual((await store.load(project.id)).plugins,saved.plugins);
   assert.equal(JSON.parse(await readFile(filename,'utf8')).plugins[0].pluginId,'inside-rama');
+});
+
+test('unavailable plugins retain parameters, automation and cut references on disk',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'rama-missing-plugin-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const store=new ProjectStore(directory),project=await store.create('Missing plugin');
+  const scene=project.plugins[0];
+  const missing={...scene,pluginId:'uninstalled-example',name:'My missing scene',state:{controls:{'example-level':.25,enabled:true,style:'blue'}},automation:{'example-level':{base:.25,points:[{id:crypto.randomUUID(),time:1,value:.75}]}}};
+  const saved=await store.save(project.id,{...project,plugins:[missing]});
+  assert.deepEqual((await store.load(project.id)).plugins,[missing]);
+  assert.deepEqual(saved.cuts,project.cuts);
 });

@@ -12,8 +12,8 @@ assets in `dist/client` and server modules in `dist/server`. `npm start` serves 
 built application without the Vite development server.
 
 Node owns files and project persistence. The browser owns playback, WebGL preview,
-audio decoding, worker FFT analysis, and WebCodecs encoding. There are no hosted
-services, telemetry, or runtime CDN assets. The server rejects non-loopback Host
+audio decoding, worker FFT analysis, and WebCodecs encoding. Projects have no hosted storage or telemetry. The Text font picker loads selected
+web fonts from Google Fonts; other assets are served locally. The server rejects non-loopback Host
 headers, cross-origin API requests, and mutations lacking the client header.
 Audio streaming supports byte ranges for seeking.
 
@@ -36,7 +36,8 @@ Audio streaming supports byte ranges for seeking.
 | `src/shared/timeline.ts`, `src/client/Timeline.tsx` | Viewport math, zoom/scroll/follow UI and timeline portals |
 | `src/server/projects.ts` | Filesystem repository, atomic replacement, previous revision, asset/cache storage |
 | `src/server/api.ts`, `app.ts`, `main.ts` | API, static/dev asset serving, local launcher |
-| `src/plugins/registry.ts` | Built-in plugin metadata and audio-analysis requirements |
+| `src/plugins/*.plugin.ts`, `registry.ts`, `types.ts` | Discovered scene entries, metadata, controls and renderer factories |
+| `src/plugins/shared/`, `src/plugins/spectrum/` | Strict TypeScript camera/controllers, scene rendering and GLSL source strings |
 | `src/engine/bridge.js`, `types.d.ts` | Typed boundary around the retained renderer/controller |
 | `src/engine/controls.html`, `controls.css` | Retained renderer dock, player, canvas, export controls |
 | `vite.config.ts` | Vite configuration and virtual renderer assembly |
@@ -56,6 +57,13 @@ Home without loading audio or rendering that project. The project view has no to
 bar: RAMA and Home share the top row of the left sidebar. The project name is small,
 read-only text below RAMA, followed immediately by the save-status indicator.
 Changes autosave, with Retry shown if saving fails; there is no manual Save button.
+Both headers include a GitHub icon linking to `https://github.com/mdwelsh/rama`,
+upper-right on Home and immediately left of Home in the sidebar. A sidebar trash
+button opens a native modal warning naming the project, with Cancel focused.
+Cancel/Escape leaves files intact. Confirm permanently removes the project folder
+(audio, cache, manifest and backup) and returns Home. The session locks commands,
+cancels pending autosave and waits for in-flight saves before the revision-checked,
+per-project-serialized DELETE request. Errors leave the project open.
 Both headers use the shared RamaLogo: Science Gothic Bold, served from a local
 font file with its OFL notice, and a cap-height-aligned SVG mark. The same mark is
 the favicon: an unfilled radius-12 circle and three radius-length radial legs at
@@ -124,7 +132,7 @@ locking cancel an unfinished drag. Window pointer listeners cover capture loss.
 Moving onto an existing cut replaces it. Arrow keys move the focused handle by
 10 ms (Shift: 100 ms); Delete/Backspace removes it. Selection/drafts are temporary
 UI state. The opening cut can also be moved or deleted.
-All 54 numeric scene sliders expose a small Automate button while their label is
+All numeric scene sliders expose a small Automate button while their label is
 hovered or focused. A persistent red curve icon beside the name marks parameters
 with automation in the selected scene, including flat lanes; it disappears when
 automation is removed and updates when scenes switch. The Automate button opens
@@ -242,17 +250,40 @@ The shared schema migrates old `cylinder` scenes with `cyl-inside: true` to
 `inside-rama`. Legacy default Floating cylinder names (including copy suffixes)
 become Inside/Outside Rama names; custom names, instance IDs, colors, cut references,
 camera poses, motion anchors and automation remain intact. Reads do not rewrite
-files; the next save writes the normalized scene. Restart the dev server to load
-the expanded scene enum before saving Inside Rama scenes.
+files; the next save writes the normalized scene.
 The project format supports multiple independently configured instances, with one
 selected for editing. A source-timestamp cut timeline chooses one scene for each
 video frame; optional cut transitions composite complete scene frames.
 
-Vite's `virtual:rama-engine` assembles cylinder-stars → floating-cylinder →
-visualizer → video-muxer → exports → bridge into one function scope. This preserves
-the renderer's shared lexical bindings without eval, script injection, or wholesale
-shader changes. The fixed Derelict spectrum script and localStorage script are
-excluded. The function is initialized once for the application lifetime.
+Scene entry points are independent strict TypeScript modules:
+`outside-rama.plugin.ts`, `inside-rama.plugin.ts`, and `spectrum.plugin.ts`.
+Each exports a `ScenePlugin` with its stable ID, metadata, parameter bounds,
+defaults, control panel and renderer factory. The two Rama entries share cylinder
+geometry/shaders and camera utilities; neither imports the other. Spectrum owns
+its renderer/shaders in `src/plugins/spectrum/`. Common timestamp-indexed audio
+analysis and compositor helpers live in `src/plugins/shared/`.
+
+`scripts/discover-plugins.mjs` generates the ignored `installed.ts` registry from
+`*.plugin.ts` files before dev, typecheck, test and build. Add/remove an entry and
+restart dev; no schema, selector, or other scene module edits are required. Shared
+utilities must remain while consumers use them. IDs absent from the installation
+retain their saved state/automation/cuts, show an unavailable message and render
+black. Reinstalling the entry restores availability. No installed plugins produces
+an empty new project. Installed plugins enforce their declared automation bounds;
+unavailable plugins retain structurally validated finite lanes.
+
+`SceneRenderer` supplies per-timestamp frame/compositing configuration, draw,
+optional environment/laser passes and resource disposal. The host dispatches through
+the registry and isolates renderer initialization failures. This is a trusted,
+build-time module API, not a runtime package installer or sandbox. New panels can
+supply `controlsHtml`, `numericDefaults` and `defaults`; numeric input/output IDs
+must match parameter IDs. See `src/plugins/README.md` for the contract.
+
+Vite's `virtual:rama-engine` imports typed services and assembles visualizer →
+video-muxer → exports → bridge into one function scope for the remaining shared
+transport, compatibility controls, framebuffer compositor and exporter. The old
+root cylinder/star shader scripts have been removed. Shader strings now live in TS;
+the GLSL language and rendering algorithms are retained.
 
 Scene controls, export controls, transport and fullscreen button are mounted once
 into their persistent React hosts before engine initialization. Panels stay mounted
@@ -273,8 +304,8 @@ The legacy dock toggle is hidden and its H shortcut is ignored for sidebar contr
 The bridge captures/restores physical values, validates numeric/control bounds,
 rebuilds dependencies/readouts, restores motion anchors after handlers, and applies
 explicit defaults to new instances. It emits project-change notifications while
-suppressing notifications during restore/export. Its TS interface is the migration
-boundary; renderer implementation is still JavaScript. The session installs a
+suppressing notifications during restore/export. The remaining JS bridge is the compatibility
+boundary; scene rendering, shaders, FFT runtime and cylinder camera logic are TS. The session installs a
 synchronous scene resolver before preview camera movement and every render call,
 including every offline frame. It uses binary search on cut times and applies
 settings only when the scene changes. Preview switching captures outgoing scene
@@ -288,15 +319,119 @@ orbit speed lanes use exact piecewise-linear integrals from the saved anchor, no
 accumulated frame deltas. Roughness remains physical 0–1 in lane values, with only
 the slider thumb using its nonlinear mapping. Export cleanup reapplies the
 source preview/audition and restores dependency/disabled state. GPU resources, bloom,
-masking, and cylinder/spectrum compositing remain shared legacy engine internals.
-The registry is an initial built-in adapter, not a dynamic third-party plugin API.
-New plugin IDs currently require schema, registry, UI/dock, dispatch and compositing
-integration. Later extraction can give each plugin its own renderer lifecycle.
+masking, transitions and final compositing remain shared host services.
 
 Detailed unchanged cylinder/material/geometry contracts remain documented in the
 [AGENTS.md](AGENTS.md). The unused standalone snapshot, fixed MP3/FFT inputs and
 localStorage implementation have been removed; no renderer shaders changed in the
 repository cleanup.
+
+## Imported Slowness and Death Process modes
+
+Twelve independent entries join the original three plugins:
+
+| Source | Rama entries | Retained choices |
+| --- | --- | --- |
+| Slowness | Concrete, Barren, Snowscape, Oceanic, Synthwave, Alien planet, Reflective sphere | Laser/glass tesseract, landscape-specific sky/ground/camera/motion controls; sphere uses laser |
+| Death Process / Ember Mandala | Ember Mandala, Hypercube, Spectrum lines, Spectrum terrain | Mandala folding/arms/wire/shading; 4D projection/morph/echoes; mirrored spectrum; terrain mesh/skyscrapers/city lights, flight direction and smoothing |
+| Both text modes | Text | Google Fonts, five lines, laser/flat/neon/outline, palettes/custom color, brightness/glow and seven signal-effect choices |
+
+Slowness's seven scenes share typed implementations in `src/plugins/landscape/`;
+Death Process scenes share `death-process/`; Text lives in `text/`. Each entry owns
+its metadata/parameter identity and can be removed without editing the others.
+The standalone exploratory HTML/TouchDesigner projects and old soundtrack/cache
+files are not runtime inputs. Source applications remain untouched.
+
+The original GLSL and geometry algorithms are retained. Slowness preserves its
+world-space sky atlas and separately keyed terrestrial/alien horizon cache, 3D
+noise, material textures, tesseract Euler trace, glass panes and reflective sphere.
+All texture units, vertex arrays and destination framebuffers are restored on
+entry/passes so scenes can interleave during transitions. Related entries pool
+programs/caches per WebGL context and release resources after their last disposal.
+Landscape textures are prepared before renderer creation. Text no longer fetches
+compressed outline datasets: Google Fonts load on demand, and the browser rasterizes
+and traces their glyph masks into closed contours with opposite winding for holes.
+The existing laser trace, fill, outline and effect shaders consume these contours.
+Glyphs cache per font family/character at 512 px raster size (font coordinates use
+1000 units); changing family/readiness invalidates the text mask. This supports the
+picker's full catalogue and retains old saved font aliases such as `geo`/`pressstart`.
+Landscape assets remain under `public/plugin-assets/`; notices are retained.
+
+Imported clocks use explicit playback/export timestamps, with fixed glitch seeds
+and no pointer-history or accumulated animation loop. Death Process reads the
+project's FFT, applies its original display calibration, tempo fit and kick envelope,
+and supports explicit manual tempo when audio sync is off. Existing Rama bass
+attacks are unchanged. Hypercube/mandala spin, terrain travel and text scan integrate
+speed automation through the shared analytic lane integrals. Terrain flight inverts
+its monotone distance curve to sample past source timestamps. Static manual speed
+values define the scene timeline; use automation for speed changes at specific times. Slowness cube-spin
+edits retain their angle when stopped/reversed; its saved `rotation` anchor uses
+component 0 in degrees, independently of cylinder-mode rotation conventions.
+
+The adapter now captures/restores textareas and color inputs, locks them during
+exports and preserves them through transition scopes. Control strings permit
+10,000 characters; the Text UI limits input to five lines and 10,000 characters.
+Each scene retains its own parameters, text/color/style, cuts and automation.
+Numeric imported controls join the existing automation UI (132 unique parameters
+in the complete installation). New optional plugin hooks handle asset preparation,
+dependent control visibility and motion capture/restore. The remaining transport,
+compositor and export host stays shared.
+
+### Text style colors
+
+Laser, Flat, Neon and Outline each have a native color picker, with only the active
+style's picker visible. `text-<style>-color` and its hidden boolean override flag
+persist per scene through the existing control record. Input sets that style's
+flag and updates its core/glow color; switching styles retains the other swatches.
+Reset restores all four to the original red. Duplication and transitions carry
+all four values independently. Existing shared preset/custom color fields remain
+hidden compatibility inputs: until a style is edited, its picker displays that
+legacy color and rendering retains the original preset's exact core/halo values.
+Old files remain intact on read; their next normal save captures the new controls.
+
+### Text font loading
+
+`src/client/GoogleFontPickers.tsx` mounts `react-fontpicker-ts` in a plugin-provided
+font host. The native hidden input remains the persisted control; user selections
+emit normal change events. Initial picker callbacks never change a saved family.
+The picker mounts only for visible scene controls. `src/plugins/shared/google-fonts.ts`
+owns demand loading, bounded waits, concurrent-request caching, explicit retries,
+legacy aliases, Unicode subset readiness and raster-contour generation. Startup does not fetch any Text fonts.
+Preview temporarily uses a sans-serif fallback and reports loading/failure in the
+font field, without making the Text renderer or other plugins unavailable.
+
+The original failure was double decompression: Vite serves literal `.gz` files
+with `Content-Encoding: gzip`, which browsers already decode. The former loader
+then decompressed those decoded JSON bytes a second time. The gzip datasets and
+that loader have been removed from the active app.
+
+An optional plugin `prepareState(state)` hook loads per-scene resources. The session
+collects contributing scenes across the export range, including centered transition
+windows, and the exporter waits before drawing. Cancellation interrupts that wait
+and restores controls/playback promptly; failed font loads abort export with a
+message rather than silently encoding fallback text. Completed downloads are
+retained after cancellation. Screenshot/video export shares this preparation path.
+
+The new npm dependency is pinned in package.json/lock. Registry DNS is unavailable
+in the agent environment, so installation and the real searchable picker remain
+unverified here. Vite substitutes a plain family-name field when the package is
+absent, with a build warning; `npm install` and restarting dev enables the real
+component and its packaged preview CSS. No imitation dependency is installed.
+
+### Scene framebuffer output contract
+
+The host's scene framebuffer has color at attachment 0 and occupancy at attachment
+1. `SceneFrame.writesMask` defaults to false: ordinary imported/color-only shaders
+must render with only attachment 0 enabled. Cylinder and Spectrum Tunnel explicitly
+opt in to both outputs, matching their fragment shader declarations. The host enables
+and clears both attachments first, then chooses draw buffers for the current scene.
+This resets stale masks and restores two-output rendering after a color-only scene,
+including during transitions, screenshots and offline video frames.
+
+Previously all scenes inherited both enabled attachments. Imported Slowness, Death
+Process and Text shaders only declare color, so WebGL rejected those draws with
+"Active draw buffers with missing fragment shader outputs", leaving blank scenes.
+No shader edits or saved-project migrations are needed for the output selection fix.
 
 ## Audio, time, and exports
 
@@ -428,6 +563,48 @@ required Vite inputs, despite the TypeScript UI/server.
 
 ## Validation
 
+- Scene-output fix: typecheck, 170 Node tests (81 TS + 89 JS), and production build
+  pass. Stateful framebuffer tests exercise the host render function against the
+  WebGL missing-output contract, cover both scene-output layouts, mask clearing,
+  repeated switching and transition targets. The separate real-WebGL smoke still
+  cannot launch Chrome here; native Safari inspection also failed with a screen
+  capture error. Pixel verification of this fix remains pending.
+
+- Font-loading changes pass typecheck, production build and Node tests with the
+  missing-package fallback. Unit checks cover Google stylesheet/font readiness,
+  deduplication/failure/retry, contour winding/diagonal islands, legacy names,
+  persisted names/text/colors, range-aware font preparation and cancellation.
+  Actual Google Fonts downloading and the installed react-fontpicker-ts component
+  still need browser verification; npm registry DNS and browser restrictions block
+  those checks here.
+
+- Imported-mode changes: strict typecheck, all 164 Node tests (78 TS + 86 JS),
+  and production build pass.
+  The adapter's full-control round trip now covers all installed modes, including
+  hidden controls, text/color, resets and export locks. Tests cover font layouts,
+  save all imported scenes/automation to temporary project folders, verify original
+  tempo/kick behavior, phase restoration, rotation holds and resource-pool cleanup.
+  Plugin-isolation builds remove each of all fifteen entries, then build no-plugin
+  and custom-plugin installations in temporary copies.
+- Real WebGL validation of the new modes remains pending: isolated Chrome exits
+  on launch in this environment, native browser operations time out, and the
+  server-backed suite cannot bind loopback. `npm run test:plugins:browser` provides
+  a self-contained temporary fixture with local assets, synthetic analysis,
+  pixel/GL-error/seek checks, text styles/effects/fonts, glass, terrain geometry and
+  cross-plugin compositing. It uses a fresh Chrome profile and no user projects.
+
+- Current plugin/UI changes pass strict typecheck, production build and all 156 Node tests
+  (73 TS + 83 JS).
+  Isolated temporary copies build with each scene entry removed individually,
+  without Spectrum's private directory, with no entries, and with an independently
+  added example module. Disk tests retain unavailable plugin state/automation.
+- Deletion tests use temporary libraries and cover client/revision validation,
+  complete folder removal, preservation of other projects, autosave ordering,
+  failure and export locks. Browser smoke includes modal Cancel/confirm and GitHub
+  links. Its latest run cannot bind loopback (`EPERM`); native browser access was
+  unavailable/interrupted by concurrent user activity. Current moved shader modules
+  therefore still need a fresh real WebGL/browser smoke run.
+
 - Repository cleanup: TypeScript check, all 150 Node tests (68 TS + 82 JS), and a
   production build from an absent `dist/` pass. Syntax checks pass for modified JS
   test helpers. No runtime or shader changes were needed. The installed dependency
@@ -452,5 +629,4 @@ required Vite inputs, despite the TypeScript UI/server.
   listen EPERM; full server-backed browser validation remains unavailable here.
 - No user project files or configured playheads are used as mutable test fixtures.
 
-Future work includes optional audio muxing, a general renderer plugin lifecycle
-and desktop packaging. None is required for the current disk project format.
+Future work includes optional audio muxing and desktop packaging. None is required for the current disk project format.

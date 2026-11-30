@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Engine, TransitionFrame } from 'virtual:rama-engine';
 import { createProject, type Project, type PluginState } from '../src/shared/project';
 import { LocalProjectRepository } from '../src/client/repository';
+import {pluginFor} from '../src/plugins/registry';
 import { StudioSession } from '../src/client/session';
 
 globalThis.document = { title: '' } as Document;
@@ -24,6 +25,11 @@ class MemoryRepository extends LocalProjectRepository {
     const copy={...structuredClone(source),id:crypto.randomUUID(),name:source.name+' copy',revision:0};
     this.documents.set(copy.id,structuredClone(copy));return copy;
   }
+  override async delete(id:string,revision:number) {
+    if(this.fail)throw new Error('Disk unavailable');
+    const project=this.documents.get(id);if(!project||project.revision!==revision)throw new Error('Stale revision');
+    this.documents.delete(id);
+  }
   override async save(project: Project) {
     this.submitted.push(structuredClone(project));
     const gate = this.gate; this.gate = null;
@@ -38,17 +44,19 @@ function fixture() {
   let state: PluginState = { controls: {} }, editor = { playbackTime: 0, clipRange: { start: 0, end: null as number | null } };
   let resolveFrame: (time: number, exporting: boolean) => TransitionFrame | void = () => {};
   let clock = { time: 0, duration: 0, paused: true };
+  let prepareExport:(start:number,end:number)=>Promise<void>=async()=>{};
   const engine: Engine & { exporting: boolean } = {
     ready: true, exporting: false,
     capture: () => ({ state: structuredClone(state), ...editor, highPrecision: false }),
     beginTransition() { const saved=structuredClone(state); return {state:saved,apply(_id,value){state=structuredClone(value);},restore(){state=structuredClone(saved);}}; },
     applyAutomation(values,motion) { Object.assign(state.controls,values);Object.assign(state,structuredClone(motion??{})); },
     applyPlugin: (_id, value) => { state = structuredClone(value); },
+    setExportPreparation(prepare){prepareExport=prepare;},
     setSceneResolver(resolve) { resolveFrame = resolve; }, pause() { clock.paused = true; }, setSceneEnabled() {}, setAudio() {}, setAnalysis() {}, setOutput() {}, setEditor: value => { editor = structuredClone(value); },
     timelineState: () => ({start:0,end:clock.duration,...clock,exporting:engine.exporting}), setTimelineView() {},
   };
   session.attach(engine);
-  return { session, repository, engine,
+  return { session, repository, engine,prepareExport:(start:number,end:number)=>prepareExport(start,end),
     setClock(time: number, paused = true, duration = 30) { clock = { time, paused, duration }; editor.playbackTime = time; },
     frame(time: number, exporting = false) { return resolveFrame(time, exporting); },
     edit: (value: number) => { state.controls.gain = value; session.capture(); } };
@@ -527,4 +535,51 @@ test('Bloom strength autosaves, reopens, follows cut moves and cannot change dur
   session.setCutTransition(12,{type:'bloom',duration:4,strength:5});
   assert.equal(session.getSnapshot().project!.cuts[1].transition!.strength,4);
   await session.save();
+});
+
+
+test('confirmed project deletion clears the session without recreating pending unsaved work',async()=>{
+  const {session,repository,engine,edit}=fixture();await session.create('Delete me');
+  const id=session.getSnapshot().project!.id;edit(2);
+  const audio=[] as (string|null)[];engine.setAudio=value=>audio.push(value);
+  assert.equal(await session.deleteProject(),true);
+  assert.equal(repository.documents.has(id),false);assert.equal(session.getSnapshot().project,null);
+  assert.equal(session.getSnapshot().dirty,false);assert.equal(session.getSnapshot().busy,false);
+  assert.deepEqual(audio,[null]);await session.save();assert.equal(repository.documents.has(id),false);
+});
+
+test('project deletion waits for an in-flight save, guards exports, and preserves the open project on failure',async()=>{
+  const {session,repository,engine,edit}=fixture();await session.create('Race');edit(2);
+  let release!:()=>void;repository.gate=new Promise<void>(resolve=>release=resolve);
+  const save=session.save(),deletion=session.deleteProject();release();await save;assert.equal(await deletion,true);
+  await session.create('Keep me');const id=session.getSnapshot().project!.id;
+  engine.exporting=true;assert.equal(await session.deleteProject(),false);engine.exporting=false;
+  repository.fail=true;assert.equal(await session.deleteProject(),false);
+  assert.equal(session.getSnapshot().project!.id,id);assert.equal(repository.documents.has(id),true);
+  assert.equal(session.getSnapshot().busy,false);repository.fail=false;await session.save();
+});
+
+
+test('save shortcuts during deletion cannot enqueue a write after the project is removed',async()=>{
+  const {session,repository,edit}=fixture();await session.create('Delete race');edit(3);
+  let release!:()=>void;const gate=new Promise<void>(resolve=>release=resolve);
+  const original=repository.delete.bind(repository);
+  repository.delete=async(id,revision)=>{await gate;await original(id,revision);};
+  const writes=repository.submitted.length,deletion=session.deleteProject();
+  await session.save();assert.equal(repository.submitted.length,writes);
+  release();assert.equal(await deletion,true);assert.equal(session.getSnapshot().project,null);
+});
+
+
+test('export preparation loads text fonts only for scenes used in the range, including transitions',async t=>{
+  const f=await cutFixture(),definition=pluginFor('text')!,original=definition.prepareState;
+  const prepared:string[]=[];definition.prepareState=async state=>{prepared.push(String(state.controls['text-font']??'Geo'));};
+  t.after(()=>{definition.prepareState=original;});
+  f.session.addPlugin('text');f.engine.applyPlugin('text',{controls:{'text-font':'Roboto'}});f.session.capture();
+  f.setClock(10);f.session.cut();await f.session.save();
+  await f.prepareExport(0,5);assert.deepEqual(prepared,[]);
+  await f.prepareExport(10,11);assert.deepEqual(prepared,['Roboto']);
+  prepared.length=0;f.session.setCutTransition(10,{type:'crossfade',duration:4});
+  await f.prepareExport(9,9);assert.deepEqual(prepared,['Roboto']);
+  await f.session.save();
 });

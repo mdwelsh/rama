@@ -1,63 +1,14 @@
-// Physical parameter units; keep synchronized with the renderer controls.
-export type Parameter = { id: string; name: string; pluginId: string; min: number; max: number; step: number };
-export const parameters: readonly Parameter[] = [
-  {"id": "gain", "name": "Gain", "pluginId": "spectrum", "min": 0.4, "max": 3.0, "step": 0.05},
-  {"id": "thickness", "name": "Chip width", "pluginId": "spectrum", "min": 0.4, "max": 2.0, "step": 0.05},
-  {"id": "size", "name": "Size", "pluginId": "spectrum", "min": 0.55, "max": 5.0, "step": 0.05},
-  {"id": "glow", "name": "Glow", "pluginId": "spectrum", "min": 0.0, "max": 2.0, "step": 0.05},
-  {"id": "echo-spacing", "name": "Echo spacing", "pluginId": "spectrum", "min": 0.3, "max": 2.0, "step": 0.05},
-  {"id": "raster-density", "name": "Line density", "pluginId": "spectrum", "min": 60.0, "max": 1200.0, "step": 10.0},
-  {"id": "sides", "name": "Sides", "pluginId": "spectrum", "min": 3.0, "max": 33.0, "step": 1.0},
-  {"id": "eq-bands", "name": "EQ bands", "pluginId": "spectrum", "min": 3.0, "max": 96.0, "step": 1.0},
-  {"id": "spire-height", "name": "Spire height", "pluginId": "spectrum", "min": 0.0, "max": 3.0, "step": 0.05},
-  {"id": "history", "name": "History", "pluginId": "spectrum", "min": 2.0, "max": 12.0, "step": 0.25},
-  {"id": "equalization", "name": "Band balance", "pluginId": "spectrum", "min": 0.0, "max": 1.0, "step": 0.05},
-  {"id": "twist", "name": "Twist", "pluginId": "spectrum", "min": -2.0, "max": 2.0, "step": 0.05},
-  {"id": "impact", "name": "Impact", "pluginId": "spectrum", "min": 0.0, "max": 2.0, "step": 0.05},
-  {"id": "cyl-reflectivity", "name": "Reflectivity", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.05},
-  {"id": "cyl-whiteness", "name": "Whiteness", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-roughness", "name": "Roughness", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0},
-  {"id": "cyl-rama-columns", "name": "Block columns", "pluginId": "cylinder", "min": 8.0, "max": 512.0, "step": 1.0},
-  {"id": "cyl-rama-rings", "name": "Block rings", "pluginId": "cylinder", "min": 4.0, "max": 384.0, "step": 1.0},
-  {"id": "cyl-rama-trench", "name": "Alley width", "pluginId": "cylinder", "min": 0.05, "max": 0.6, "step": 0.01},
-  {"id": "cyl-rama-alley-glow", "name": "Alley glow", "pluginId": "cylinder", "min": 0.0, "max": 2.0, "step": 0.01},
-  {"id": "cyl-rama-edge-glow", "name": "Building edge glow", "pluginId": "cylinder", "min": 0.0, "max": 2.0, "step": 0.01},
-  {"id": "cyl-rama-spike-glow", "name": "Spike blue glow", "pluginId": "cylinder", "min": 0.0, "max": 3.0, "step": 0.01},
-  {"id": "cyl-rama-building-coverage", "name": "Building coverage", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-height", "name": "Block height", "pluginId": "cylinder", "min": 0.0, "max": 5000.0, "step": 10.0},
-  {"id": "cyl-rama-height-variation", "name": "Height variation", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-reflectivity", "name": "Block reflectance", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-diffusion", "name": "Inner surface diffusion", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-haze", "name": "Atmospheric haze", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-rayleigh", "name": "Rayleigh scattering", "pluginId": "cylinder", "min": 0.0, "max": 4.0, "step": 0.01},
-  {"id": "cyl-rama-air-diffusion", "name": "Atmospheric diffusion", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-cloud-sparsity", "name": "Cloud sparsity", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-cloud-opacity", "name": "Cloud opacity", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.01},
-  {"id": "cyl-rama-light", "name": "Trench lights", "pluginId": "cylinder", "min": 0.0, "max": 3.0, "step": 0.05},
-  {"id": "cyl-outline-brightness", "name": "Outline brightness", "pluginId": "cylinder", "min": 0.0, "max": 2.0, "step": 0.01},
-  {"id": "cyl-outline-diffusion", "name": "Outline diffusion", "pluginId": "cylinder", "min": 0.5, "max": 30.0, "step": 0.5},
-  {"id": "cyl-camera-zoom", "name": "Zoom", "pluginId": "cylinder", "min": 0.01, "max": 4.0, "step": 0.01},
-  {"id": "cyl-camera-move-speed", "name": "Move speed", "pluginId": "cylinder", "min": 50.0, "max": 5000.0, "step": 50.0},
-  {"id": "cyl-camera-fov", "name": "FOV", "pluginId": "cylinder", "min": 20.0, "max": 140.0, "step": 1.0},
-  {"id": "cyl-camera-roll", "name": "Camera up", "pluginId": "cylinder", "min": 0.0, "max": 360.0, "step": 0},
-  {"id": "cyl-inside-orbit-speed", "name": "Inside orbit speed", "pluginId": "cylinder", "min": -30.0, "max": 30.0, "step": 0.1},
-  {"id": "cyl-orbit", "name": "Orbit", "pluginId": "cylinder", "min": -30.0, "max": 30.0, "step": 0.5},
-  {"id": "cyl-star-distance", "name": "Star distance", "pluginId": "cylinder", "min": 20.0, "max": 2000.0, "step": 10.0},
-  {"id": "cyl-star-density", "name": "Star density", "pluginId": "cylinder", "min": 0.05, "max": 1.0, "step": 0.05},
-  {"id": "cyl-star-brightness", "name": "Star brightness", "pluginId": "cylinder", "min": 0.0, "max": 3.0, "step": 0.05},
-  {"id": "cyl-star-glow", "name": "Star glow", "pluginId": "cylinder", "min": 0.0, "max": 2.0, "step": 0.05},
-  {"id": "cyl-star-coloration", "name": "Star coloration", "pluginId": "cylinder", "min": 0.0, "max": 1.0, "step": 0.05},
-  {"id": "cyl-speed", "name": "Rotation", "pluginId": "cylinder", "min": -30.0, "max": 30.0, "step": 0.5},
-  {"id": "cyl-x", "name": "X position", "pluginId": "cylinder", "min": -2.5, "max": 2.5, "step": 0.05},
-  {"id": "cyl-y", "name": "Y position", "pluginId": "cylinder", "min": -2.5, "max": 2.5, "step": 0.05},
-  {"id": "cyl-z", "name": "Z position", "pluginId": "cylinder", "min": -3.0, "max": 1.5, "step": 0.05},
-  {"id": "cyl-flow", "name": "Surface flow", "pluginId": "cylinder", "min": -2.0, "max": 2.0, "step": 0.05},
-  {"id": "cyl-columns", "name": "Mesh columns", "pluginId": "cylinder", "min": 8.0, "max": 64.0, "step": 1.0},
-  {"id": "cyl-rings", "name": "Mesh rings", "pluginId": "cylinder", "min": 4.0, "max": 48.0, "step": 1.0},
-  {"id": "cyl-glow", "name": "Glow", "pluginId": "cylinder", "min": 0.0, "max": 2.0, "step": 0.05},
-];
-export const parameterById = new Map(parameters.map(parameter => [parameter.id, parameter]));
-
+import { plugins, pluginFor } from '../plugins/registry.js';
+import type { Parameter } from '../plugins/types.js';
+export type { Parameter };
+// Shared parameter IDs must describe the same physical value in every owner.
+export const parameterById = new Map<string, Parameter>();
+for (const plugin of plugins) for (const parameter of plugin.parameters) {
+  const previous = parameterById.get(parameter.id);
+  if (previous && (previous.min !== parameter.min || previous.max !== parameter.max || previous.step !== parameter.step)) throw new Error(`Conflicting scene parameter: ${parameter.id}`);
+  if (!previous) parameterById.set(parameter.id, parameter);
+}
+export const parameters: readonly Parameter[] = [...parameterById.values()].sort((a,b) => (a.pluginId === 'spectrum' ? 0 : 1) - (b.pluginId === 'spectrum' ? 0 : 1));
 export function parameterBelongsToPlugin(parameter: Parameter, pluginId: string): boolean {
-  return parameter.pluginId === pluginId || (parameter.pluginId === 'cylinder' && pluginId === 'inside-rama');
+  return pluginFor(pluginId)?.parameters.some(candidate => candidate.id === parameter.id) ?? false;
 }

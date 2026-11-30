@@ -8,9 +8,10 @@ declare module 'virtual:rama-engine' {
   export interface Engine {
     beginTransition(): { state: PluginState; apply(pluginId: PluginId, state: PluginState): void; restore(): void };
     capture(): { state: PluginState; playbackTime: number; clipRange: Project['editor']['clipRange']; highPrecision: boolean };
-    applyAutomation(values: Record<string, number>, motion?: Pick<PluginState, 'rotation' | 'orbit' | 'insideOrbit'>): void;
+    applyAutomation(values: Record<string, number>, motion?: Pick<PluginState, 'rotation' | 'orbit' | 'insideOrbit'>, curves?: Project['plugins'][number]['automation']): void;
     applyPlugin(pluginId: PluginId, state: PluginState): void;
     setSceneEnabled(enabled: boolean): void;
+    setExportPreparation?(prepare:(start:number,end:number)=>Promise<void>):void;
     setSceneResolver(resolve: (time: number, exporting: boolean) => TransitionFrame | void): void;
     pause(): void;
     setOutput(highPrecision: boolean): void;

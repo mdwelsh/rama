@@ -27,6 +27,14 @@ export class ProjectStore {
     try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
     await rename(temporary, filename);
   }
+  async delete(id: string, revision: number): Promise<void> {
+    validId.parse(id);z.number().int().nonnegative().parse(revision);
+    await this.locked(id, async()=>{
+      const project=await this.load(id);
+      if(project.revision!==revision)throw new ProjectError('Project changed in another window. Reopen it before deleting.',409);
+      await rm(this.directory(id),{recursive:true});
+    });
+  }
   async list() {
     await mkdir(this.root, { recursive: true });
     const entries = await readdir(this.root, { withFileTypes: true });

@@ -6,7 +6,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 // Evaluate the scalar/vector sea-layout GLSL directly with a small math adapter.
 // This checks the actual shoreline equations, independently of WebGL availability.
-const source=fs.readFileSync(path.join(__dirname,'../floating-cylinder.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../src/plugins/shared/cylinder-shaders.ts'),'utf8');
 const sea=source.match(/const ramaSeaSource = `([\s\S]*?)`;/)[1]
     .replace(/(?:float|bool) (\w+)\(([^)]*)\)/g,(_,name,args)=>`function ${name}(${args.replace(/(?:vec[23]|float) /g,'')})`)
     .replace(/float (\w+)=/g,'let $1=');
