@@ -670,3 +670,16 @@ test('south-spike blue glow has independent saved brightness, endpoints and rese
     restored.controls.get('reset').onclick();restored.controls.get('reset').fire('click');
     assert.equal(page(restored.saved).run("settings['cyl-rama-spike-glow']"),.3);
 });
+
+test('Spectrum plugin checkbox additions persist per scene and reset to plugin defaults',()=>{
+    const current=page({pluginId:'spectrum',state:{controls:{}}});
+    assert.equal(current.controls.get('spectrum-invert-palette').checked,false);
+    current.change('spectrum-invert-palette',true);
+    assert.equal(current.saved.state.controls['spectrum-invert-palette'],true);
+    const restored=page(current.saved);
+    assert.equal(restored.controls.get('spectrum-invert-palette').checked,true);
+    restored.controls.get('reset').onclick();
+    restored.controls.get('reset').fire('click');
+    assert.equal(restored.controls.get('spectrum-invert-palette').checked,false);
+    assert.equal(restored.saved.state.controls['spectrum-invert-palette'],false);
+});

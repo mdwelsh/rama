@@ -260,3 +260,29 @@ button.danger{background:#8e3f34;border-color:#b46355;color:#fff1e9}
 .font-load-error button{margin-top:5px}
 
 .scene-controls #dock input[type=color]{width:100%;height:25px;padding:2px;background:#10191c;border:1px solid #435143;border-radius:4px;cursor:pointer}
+
+.designer{font-size:11px;line-height:1.5;min-width:0}
+.designer-heading,.designer-send{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.designer-heading h2{font-size:14px;margin:0}
+.designer-scope{font-size:10px;margin:10px 0}
+.designer code{overflow-wrap:anywhere}
+.designer-messages{max-height:42vh;min-height:140px;overflow:auto;overscroll-behavior:contain;margin:12px 0;padding:9px;background:#0e171b;border:1px solid #ffffff0a;border-radius:6px}
+.designer-message{margin-bottom:13px;overflow-wrap:anywhere}.designer-message:last-child{margin-bottom:0}
+.designer-message strong{font-size:9px;text-transform:uppercase;color:#b8d69d}
+.designer-message.user strong{color:#9ab6c7}
+.designer-message p{white-space:pre-wrap;margin:4px 0 0}
+.designer-prompt-label{display:block;margin-bottom:5px;color:#a8b79d}
+.designer textarea{width:100%;min-height:75px;max-height:220px;resize:vertical;padding:9px;background:#10191c;color:#edf3e8;border:1px solid #435143;border-radius:5px;font:inherit;line-height:1.5}
+.designer textarea:focus{outline:1px solid #b8d69d}
+.designer-send{margin-top:7px}.designer-send span{font-size:10px;color:#a8b79d}
+.designer-status{display:flex;align-items:center;gap:6px}
+.designer-spinner{display:inline-block;width:12px;height:12px;flex-shrink:0;border:2px solid #a8b79d40;border-top-color:currentColor;border-radius:50%;animation:designer-spin .8s linear infinite}
+@keyframes designer-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.designer-spinner{animation:none}}
+.designer-error{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;border:1px solid #b66c5144;border-radius:5px;color:#e7aa92}
+.designer details{margin-top:10px;overflow-wrap:anywhere}.designer summary{cursor:pointer;color:#b4c7a2}
+.designer-activity ul{padding-left:17px;font-size:10px;white-space:pre-wrap}
+.designer-changes h3{font-size:12px;margin:16px 0 7px}.designer-changes h3 span{font-weight:400;color:#879981}
+.designer-changes details{border-top:1px solid #ffffff0b;padding-top:7px}.designer-changes summary{font-family:monospace;font-size:10px}.designer-changes summary span{color:#86978c}
+.designer-changes pre{max-height:240px;overflow:auto;padding:7px;white-space:pre-wrap;font-size:9px;background:#0c1519}.designer-changes small{color:#86978c}
+.designer-changes>button{margin-top:14px;width:100%}

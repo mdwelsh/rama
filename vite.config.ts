@@ -8,6 +8,7 @@ const require=createRequire(import.meta.url);
 // one module scope until its subsystems can be converted individually to TS.
 export default defineConfig({
   build: { outDir: 'dist/client' },
+  server:{watch:{ignored:['**/src/plugins/.designer/**']}},
   plugins: [{
     name:'rama-fontpicker',
     resolveId(id){if(id==='virtual:rama-fontpicker')return '\0rama-fontpicker';},

@@ -97,6 +97,36 @@ Both Home and project headers link to the GitHub repository. Home saves the curr
 project list. A failed save keeps the project and its edits open and reports the
 error; use Retry before closing.
 
+## Designer
+
+The **Designer** sidebar tab chats with local Codex to create or modify scene
+plugins. Install dependencies with `npm install`, install Codex CLI **0.172.0+**,
+then sign in with file-backed credentials:
+
+```sh
+codex -c 'cli_auth_credentials_store="file"' login
+```
+
+Alternatively start Rama with `OPENAI_API_KEY` set. Restart `npm run dev` after
+installing the SDK/CLI. `RAMA_CODEX_PATH` can specify a Codex executable outside
+your PATH. Designer currently supports macOS and Linux where Codex's filesystem
+sandbox is available; it refuses to start if its isolation check fails.
+
+Describe a change, use **Stop** to interrupt, and inspect **Plugin changes**.
+**Apply plugin changes** checks TypeScript and publishes the reviewed files to
+`src/plugins/`. In development the app reloads and reopens the project; a built
+app needs `npm run build` and a restart. A failed validation preserves staged
+edits so you can ask Codex to fix them. **New chat** discards that staged workspace.
+Chat and staged work are shared by tabs connected to the same Rama process and
+are cleared when the server shuts down normally.
+
+Codex tools receive read/write access only to a staged copy of `src/plugins/`,
+plus essential OS runtime reads. They have no network, parent-directory, project,
+or credential-file access, no approval escalation, and no connected app/MCP tools.
+The trusted Rama server performs validation and applies reviewed plugin files;
+it never grants Codex access to the rest of the repository. Applied plugins run
+as trusted Rama source code. The editing sandbox does not sandbox plugin runtime.
+
 ## Project files
 
 By default, projects are stored in `projects/` next to this README:

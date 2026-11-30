@@ -55,6 +55,13 @@ animation must be a function of the supplied source timestamp, including after
 backward seeks and during exports. Release owned GPU resources in `dispose()`.
 The host currently initializes installed factories once for the application lifetime.
 
+Designer stages this directory beneath `.designer/` (excluded from discovery,
+TypeScript and Vite watching). Edit only plugin source/assets in that staged copy;
+do not edit `installed.ts`, configuration, dot directories or dependencies. The
+host generates discovery and checks TypeScript when the user applies changes.
+Use safe entry filenames containing only letters, digits, dots, hyphens or
+underscores. Helpers should be local relative imports; no new npm dependencies.
+
 This is a trusted source-module extension point. There is no runtime installer,
 module sandbox or arbitrary state/version migration API. The compatibility control
 adapter and shared framebuffer/export host remain JavaScript; scene implementations

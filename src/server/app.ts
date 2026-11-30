@@ -1,11 +1,14 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
+import {DesignerService} from './designer/service.js';
+import {registerDesigner} from './designer/routes.js';
 import { ProjectStore } from './projects.js';
 import { createApi } from './api.js';
 
 export async function createStudioServer(options: { root: string; directory: string; development: boolean }) {
   const { root, directory, development } = options;
   const app = createApi(new ProjectStore(directory));
+  registerDesigner(app,new DesignerService({pluginsDirectory:path.join(root,'src/plugins'),development}));
   if (development) {
     const { createServer } = await import('vite');
     const vite = await createServer({ root, server: { middlewareMode: true, hmr: { server: app.server } } });

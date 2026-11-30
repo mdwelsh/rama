@@ -15,6 +15,7 @@ import { RamaLogo } from './RamaLogo';
 import { ProjectCard } from './ProjectCard';
 import { SceneCard } from './SceneCard';
 import { Timeline } from './Timeline';
+import {Designer} from './Designer';
 import { installFullscreenTransport } from './fullscreen-transport';
 
 const session = new StudioSession();
@@ -23,7 +24,7 @@ function Studio() {
   const [dialog, setDialog] = useState(false);
   const [deleteDialog,setDeleteDialog]=useState(false);
   const [name, setName] = useState('Untitled project');
-  const [sidebarTab, setSidebarTab] = useState<'scenes' | 'audio' | 'export'>('scenes');
+  const [sidebarTab, setSidebarTab] = useState<'scenes' | 'audio' | 'export' | 'designer'>('scenes');
   const [viewMode, setViewMode] = useState<'standard' | 'letterbox'>('standard');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [waveformHost, setWaveformHost] = useState<HTMLElement | null>(null);
@@ -43,8 +44,17 @@ function Studio() {
     initialized.current = true;
     engineHost.current!.innerHTML = controls;
     const dock = document.getElementById('dock')!;
-    for(const plugin of plugins)if(plugin.controlsHtml&&!document.getElementById(plugin.panelId)){
-      const panel=document.createElement('div');panel.id=plugin.panelId;panel.innerHTML=plugin.controlsHtml;dock.append(panel);
+    const mountedControls=new Set<string>();
+    for(const plugin of plugins)if(plugin.controlsHtml){
+      const key=plugin.panelId+'\0'+plugin.controlsHtml;
+      if(mountedControls.has(key))continue;
+      mountedControls.add(key);
+      let panel=document.getElementById(plugin.panelId);
+      if(!panel){panel=document.createElement('div');panel.id=plugin.panelId;dock.append(panel);}
+      // Built-in modes already have their base controls in controls.html.
+      // Plugin contributions extend those panels rather than being skipped.
+      const contribution=document.createElement('div');
+      contribution.innerHTML=plugin.controlsHtml;panel.append(contribution);
     }
     dock.dataset.sidebar = 'true';
     sceneControlsHost.current!.appendChild(dock);
@@ -66,7 +76,11 @@ function Studio() {
       setEngine(engine);
       session.attach(engine);
       if (!engine.ready) session.report(new Error('WebGL 2 could not initialize. Project management remains available.'));
-      void session.refresh().catch(error => session.report(error));
+      void (async()=>{
+        await session.refresh();
+        const returnToDesigner=/^#designer=([a-f0-9-]{36})$/.exec(location.hash);
+        if(returnToDesigner){await session.open(returnToDesigner[1]);setSidebarTab('designer');history.replaceState(null,'',location.pathname+location.search);}
+      })().catch(error=>session.report(error));
       window.addEventListener('rama-export', event => {
         const exporting = (event as CustomEvent<boolean>).detail;
         if (exporting) setSidebarTab('export');
@@ -131,7 +145,7 @@ function Studio() {
         <div className="sidebar-actions"><button className="project-delete" aria-label="Delete project" title="Delete project" disabled={locked} onClick={()=>setDeleteDialog(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7M14 10v7"/></svg></button><GitHubLink/><button className="home-button" aria-label="Home" disabled={locked} onClick={() => run(() => session.goHome())}>← Home</button></div>
       </div>
       <div className="sidebar-tabs" role="tablist" aria-label="Project sections" onKeyDown={event => {
-        const tabs = ['scenes', 'audio', 'export'] as const;
+        const tabs = ['scenes', 'audio', 'export', 'designer'] as const;
         let next = tabs.indexOf(sidebarTab);
         if (event.key === 'ArrowRight') next = (next + 1) % tabs.length;
         else if (event.key === 'ArrowLeft') next = (next + tabs.length - 1) % tabs.length;
@@ -145,6 +159,7 @@ function Studio() {
         <button id="sidebar-tab-scenes" role="tab" aria-selected={sidebarTab === 'scenes'} aria-controls="sidebar-scenes" tabIndex={sidebarTab === 'scenes' ? 0 : -1} disabled={locked} onClick={() => setSidebarTab('scenes')}>Scenes</button>
         <button id="sidebar-tab-audio" role="tab" aria-selected={sidebarTab === 'audio'} aria-controls="sidebar-audio" tabIndex={sidebarTab === 'audio' ? 0 : -1} disabled={locked} onClick={() => setSidebarTab('audio')}>Audio</button>
         <button id="sidebar-tab-export" role="tab" aria-selected={sidebarTab === 'export'} aria-controls="sidebar-export" tabIndex={sidebarTab === 'export' ? 0 : -1} disabled={locked} onClick={() => setSidebarTab('export')}>Export</button>
+        <button id="sidebar-tab-designer" role="tab" aria-selected={sidebarTab==='designer'} aria-controls="sidebar-designer" tabIndex={sidebarTab==='designer'?0:-1} disabled={locked} onClick={()=>setSidebarTab('designer')}>Designer</button>
       </div>
       <div className="sidebar-body">
         <section id="sidebar-scenes" role="tabpanel" aria-labelledby="sidebar-tab-scenes" hidden={sidebarTab !== 'scenes'}>
@@ -161,6 +176,12 @@ function Studio() {
         <section id="sidebar-export" role="tabpanel" aria-labelledby="sidebar-tab-export" hidden={sidebarTab !== 'export'}>
           <p className="muted" hidden={!!project?.activePluginId}>Add a scene to enable exports.</p>
           <div ref={exportControlsHost} className="export-controls-host" />
+        </section>
+        <section id="sidebar-designer" role="tabpanel" aria-labelledby="sidebar-tab-designer" hidden={sidebarTab!=='designer'}>
+          <Designer disabled={locked} beforeApply={async()=>{
+            await session.save();
+            if(project)history.replaceState(null,'',location.pathname+location.search+'#designer='+project.id);
+          }} onReload={()=>location.reload()}/>
         </section>
       </div>
     </aside>

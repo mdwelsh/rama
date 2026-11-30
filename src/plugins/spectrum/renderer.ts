@@ -7,10 +7,10 @@ const {gl,program,screenVAO,settings,$,bindTexture}=services;
 const {ROWS,MAX_BANDS,MAX_LASERS,buildHistory,buildLaserBursts,beatAt}=services.spectrum;
 const polygonSideCount=()=>settings.sides===33?0:settings.sides;
 const buffers: (WebGLBuffer|null)[]=[];
-    const disc=program(screenVertex,discFragment,['resolution','size','palette','polygonSides']);
-    const chip=program(chipVertex,chipFragment,['resolution','size','thickness','twist','time','wave','waveRadius','beatId','palette','motionMode','angularHalfWidth','depthStep','polygonSides']);
-    const spire=program(spireVertex,spireFragment,['resolution','size','thickness','twist','time','wave','waveRadius','beatId','spireHeight','palette','motionMode','spireStyle','angularHalfWidth','depthStep','polygonSides']);
-    const laser=program(screenVertex,laserFragment,['occupancy','resolution','size','twist','time','beatId','laserTowers','laserWhite','burstCount','bursts[0]','palette','polygonSides']);
+    const disc=program(screenVertex,discFragment,['resolution','size','palette','invertPalette','polygonSides']);
+    const chip=program(chipVertex,chipFragment,['resolution','size','thickness','twist','time','wave','waveRadius','beatId','palette','invertPalette','motionMode','angularHalfWidth','depthStep','polygonSides']);
+    const spire=program(spireVertex,spireFragment,['resolution','size','thickness','twist','time','wave','waveRadius','beatId','spireHeight','palette','invertPalette','motionMode','spireStyle','angularHalfWidth','depthStep','polygonSides']);
+    const laser=program(screenVertex,laserFragment,['occupancy','resolution','size','twist','time','beatId','laserTowers','laserWhite','burstCount','bursts[0]','palette','invertPalette','polygonSides']);
 const laserBursts=new Float32Array(MAX_LASERS*4);
     function buffer(attribute: number,data: Float32Array,size: number,divisor=0,usage: number=gl.STATIC_DRAW) {
         const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,usage);
@@ -55,8 +55,12 @@ const laserBursts=new Float32Array(MAX_LASERS*4);
         return {vao,count:box.length/3};
     }
     const architectures=Array.from({length:6},(_,i)=>makeArchitecture(i));
+    function setPalette(program: Program) {
+        gl.uniform1i(program.u.palette,+$('palette').value);
+        gl.uniform1i(program.u.invertPalette,$('spectrum-invert-palette')?.checked?1:0);
+    }
     function geometry(program: Program,vao: WebGLVertexArrayObject|null,width: number,height: number) {
-        gl.useProgram(program.p);gl.bindVertexArray(vao);gl.uniform2f(program.u.resolution,width,height);gl.uniform1f(program.u.size,settings.size);gl.uniform1i(program.u.palette,+$('palette').value);gl.uniform1i(program.u.polygonSides,polygonSideCount());
+        gl.useProgram(program.p);gl.bindVertexArray(vao);gl.uniform2f(program.u.resolution,width,height);gl.uniform1f(program.u.size,settings.size);setPalette(program);gl.uniform1i(program.u.polygonSides,polygonSideCount());
     }
     function drawSpectrum(seconds: number,width: number,height: number,beat: Beat,flow: string){
         const motionMode=['inward','outward','sweep','reverse-sweep'].indexOf(flow);
@@ -90,7 +94,7 @@ function drawLasers(seconds:number,width:number,height:number,frame:SceneFrame,o
             gl.uniform2f(laser.u.resolution,width,height);gl.uniform1f(laser.u.size,settings.size);
             gl.uniform1f(laser.u.twist,$('torsion').checked?settings.twist:0);gl.uniform1f(laser.u.time,seconds);gl.uniform1f(laser.u.beatId,beat.id);
             gl.uniform1i(laser.u.laserTowers,towers?1:0);gl.uniform1i(laser.u.laserWhite,$('laser-color').value==='white'?1:0);
-            gl.uniform1i(laser.u.polygonSides,polygonSideCount());gl.uniform1i(laser.u.palette,+$('palette').value);gl.uniform1i(laser.u.burstCount,burstCount);gl.uniform4fv(laser.u['bursts[0]'],laserBursts);
+            gl.uniform1i(laser.u.polygonSides,polygonSideCount());setPalette(laser);gl.uniform1i(laser.u.burstCount,burstCount);gl.uniform4fv(laser.u['bursts[0]'],laserBursts);
             gl.drawArrays(gl.TRIANGLES,0,3);
 
 return true;

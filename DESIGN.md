@@ -36,6 +36,7 @@ Audio streaming supports byte ranges for seeking.
 | `src/shared/timeline.ts`, `src/client/Timeline.tsx` | Viewport math, zoom/scroll/follow UI and timeline portals |
 | `src/server/projects.ts` | Filesystem repository, atomic replacement, previous revision, asset/cache storage |
 | `src/server/api.ts`, `app.ts`, `main.ts` | API, static/dev asset serving, local launcher |
+| `src/client/Designer.tsx`, `src/server/designer/`, `src/shared/designer.ts` | Local Codex chat, isolated staged plugin editing, review and validated apply |
 | `src/plugins/*.plugin.ts`, `registry.ts`, `types.ts` | Discovered scene entries, metadata, controls and renderer factories |
 | `src/plugins/shared/`, `src/plugins/spectrum/` | Strict TypeScript camera/controllers, scene rendering and GLSL source strings |
 | `src/engine/bridge.js`, `types.d.ts` | Typed boundary around the retained renderer/controller |
@@ -69,7 +70,7 @@ font file with its OFL notice, and a cap-height-aligned SVG mark. The same mark 
 the favicon: an unfilled radius-12 circle and three radius-length radial legs at
 0° (up), 120° and 240°. Stroke width is 5 (twice the original 2.5), with expanded
 bounds preventing clipping. Branding requires no network access at runtime.
-The sidebar has Scenes, Audio, and Export tabs. Scenes contains the compact scene
+The sidebar has Scenes, Audio, Export and Designer tabs. Scenes contains the compact scene
 list, a color chip, duplicate icon and × delete button on each card, add actions, selected-scene
 settings, Cut, FPS and Reset. Double-clicking a scene name (or F2 on its card
 button) opens an inline editor. Enter/blur commits a trimmed name up to 120
@@ -630,3 +631,57 @@ required Vite inputs, despite the TypeScript UI/server.
 - No user project files or configured playheads are used as mutable test fixtures.
 
 Future work includes optional audio muxing and desktop packaging. None is required for the current disk project format.
+
+## Designer: local plugin authoring
+
+Plugin `controlsHtml` extends its panel even when the retained controls template
+already contains that panel (for example Spectrum). Contributions mount before
+controller setup so added inputs participate in capture/restore/reset/export.
+Identical contributions to a shared panel mount once; base controls remain intact.
+The Spectrum inversion regression covers checkbox capture/restore/reset; browser
+coverage checks mounting and saving. After this fix, typecheck, all 178 tests,
+build and changed-JavaScript syntax checks passed. Isolated browser execution
+was blocked by the environment's loopback `listen EPERM` restriction.
+
+Designer uses `@openai/codex-sdk` 0.172.0 and an installed Codex CLI 0.172.0+.
+The server lazily creates one chat/staged workspace per process on the first
+message. HTTP polling streams assistant messages and bounded activity to the
+sidebar. Stop aborts the current SDK turn and retains edits; New chat removes
+its private Codex home and staged files. Normal server shutdown does the same.
+Chat is in memory, independent of project persistence, and shared by browser tabs.
+
+The agent's working directory is `src/plugins/.designer/<uuid>/plugins`, copied
+from live plugin files. An explicit named filesystem profile grants only
+`:minimal` runtime reads and this exact directory's read/write access; it does
+not extend workspace-write or allow root reads. Network and approval escalation
+are disabled. Fresh private CODEX_HOME, ignored user config/rules, no inherited
+shell environment, disabled apps/plugins/hooks/browser/other agents, and an
+empty MCP-server override prevent inherited user integrations. The runtime uses
+copied local file-backed authentication (or OPENAI_API_KEY); sandboxed commands
+cannot access that private home. Before any SDK thread is created, a disposable
+`codex sandbox` probe must verify allowed internal IO and denied external reads
+and writes. Unsupported platforms/probes fail closed. No sandbox fallback exists.
+
+Only the trusted host reads real Rama source outside that copy. Review snapshots
+reject symlinks, hard links, special files, control/dependency directories and
+oversize files. Apply requires the exact reviewed digest, rejects external live
+edits, validates an immutable source overlay with the trusted TypeScript config,
+then replaces changed plugin files with rollback on publication failure and
+regenerates installed.ts. Type errors leave the proposal editable. The staging
+folder is ignored by git, TypeScript and Vite. Applying in dev reloads the UI and
+reopens its project/Designer tab; production requires rebuild/restart. Applied
+plugins are trusted application code, not sandboxed runtime extensions. TypeScript
+validation cannot prove shader compilation or rendering correctness.
+
+Designer validation: six tests cover staging/review digest, external-edit conflicts,
+linked/control-file rejection, TypeScript failures, restrictive policy settings,
+HTTP origin/client guards, continuing chat, Stop, reset and setup failure. They use
+injected fake SDK runners and temporary plugin/project directories. Live SDK use
+could not be verified in this execution environment: npm DNS is unavailable and
+nested macOS sandbox activation returns `sandbox_apply: Operation not permitted`.
+These conditions leave Designer disabled rather than granting broader permissions.
+`npm run typecheck`, `npm test` (87 TypeScript and 90 controller/compatibility tests),
+`npm run build`, the real plugin-overlay compiler check, and `node --check
+tests/browser.mjs` passed. `npm run test:browser` built successfully but could not
+start its isolated loopback server (`listen EPERM`); UI interaction remains
+unverified in this environment.

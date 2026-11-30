@@ -1,4 +1,11 @@
 import { shapeSource, paletteSource } from '../shared/shaders.js';
+const spectrumPaletteSource = `
+${paletteSource}
+uniform bool invertPalette;
+vec3 applyPaletteInversion(vec3 tint) {
+    return invertPalette ? vec3(1.) - tint : tint;
+}
+`;
 export const discFragment = `#version 300 es
 precision highp float;
 precision highp int;
@@ -6,7 +13,7 @@ ${shapeSource}
 in vec2 uv;
 uniform vec2 resolution;
 uniform float size;
-${paletteSource}
+${spectrumPaletteSource}
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 occupied;
 void main() {
@@ -16,6 +23,7 @@ void main() {
     float edge=1.-smoothstep(pixel*.6,pixel*2.2,abs(r-1.));
     float halo=exp(-abs(r-1.)*95.)*.18;
     vec3 neon=palette==0?mix(vec3(.08,.68,1.),vec3(.55,.12,1.),.5+.5*sin(a+.7)):paletteColor(fract(a/6.283185+.5));
+    neon=applyPaletteInversion(neon);
     // A flat black interior; only the perimeter emits light.
     color=vec4(neon*(edge+halo),1.);
     occupied=vec4(0.);
@@ -65,7 +73,7 @@ uniform int motionMode;
 uniform float thickness;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 occupied;
-${paletteSource}
+${spectrumPaletteSource}
 void main(){
     if(energy<.004 || radius<=0. || age>=1.) discard;
     vec2 distanceToEdge=1.-abs(chipUV);
@@ -77,7 +85,7 @@ void main(){
     float lifecycle=motionMode==0?pow(clamp(radius,0.,1.),.32)*(1.-smoothstep(.965,1.,age)):
         smoothstep(0.,.045,age)*(1.-smoothstep(motionMode==1?.82:.55,1.,age));
     float fade=lifecycle*smoothstep(.004,.09,energy);
-    vec3 neon=paletteColor(frequency);
+    vec3 neon=applyPaletteInversion(paletteColor(frequency));
     vec3 c=neon*(.18+fusion*.55+border*.85)*(.35+energy*.9)+vec3(.10)*border*energy;
     color=vec4(c,coverage*fade);
     occupied=vec4(vec3(1.),coverage);
@@ -146,7 +154,7 @@ uniform float spireHeight;
 uniform int spireStyle;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 occupied;
-${paletteSource}
+${spectrumPaletteSource}
 void main(){
     if(energy<.004 || depthFade<.001 || spireHeight<=0.) discard;
     vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
@@ -155,7 +163,7 @@ void main(){
     float lighting=.14+.55*max(dot(normal,normalize(vec3(-.5,.7,1.))),0.);
     vec2 distances=(1.-abs(surfaceUV))/max(fwidth(surfaceUV),vec2(.001));
     float edge=1.-smoothstep(.55,1.55,min(distances.x,distances.y));
-    vec3 neon=paletteColor(frequency);
+    vec3 neon=applyPaletteInversion(paletteColor(frequency));
     vec3 c=neon*(lighting*.42+edge*(.65+energy*.5));
     if(spireStyle==5){
         vec2 panel=surfaceUV*.5+.5;
@@ -181,7 +189,7 @@ uniform bool laserTowers,laserWhite;
 uniform int burstCount;
 uniform vec4 bursts[12];
 out vec4 color;
-${paletteSource}
+${spectrumPaletteSource}
 float hash(float x){return fract(sin(x*127.1+beatId*63.7)*43758.5453);}
 float noise(float x,float seed){float i=floor(x),f=fract(x);return mix(hash(i+seed),hash(i+1.+seed),f*f*(3.-2.*f));}
 float openAlley(vec2 q){
@@ -227,7 +235,7 @@ void main(){
         float flicker=.65+.65*hash(floor(time*55.)+seed+1200.);
         float sparks=step(.96,hash(floor(r*420.)+floor(time*47.)*31.+seed));
         float longitudinal=(spark*2.2+tail)*fragments*flicker;
-        vec3 neon=laserWhite?vec3(1.):paletteColor(burst.y);
+        vec3 neon=laserWhite?vec3(1.):applyPaletteInversion(paletteColor(burst.y));
         // Preserve palette hue but give the emission enough energy to drive bloom.
         if(!laserWhite)neon/=max(.25,max(neon.r,max(neon.g,neon.b)));
         vec3 hot=laserWhite?vec3(1.):mix(neon,vec3(1.),.42);

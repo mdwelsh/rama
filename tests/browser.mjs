@@ -40,6 +40,15 @@ try {
   await page.getByRole('tab', { name: 'Scenes', exact: true }).waitFor();
   assert.equal(await page.locator('#status').isVisible(), false, 'WebGL must compile and render');
   await page.waitForFunction(() => !document.querySelector('.home-button').disabled);
+  await page.getByRole('tab', { name: 'Designer', exact: true }).click();
+  await page.locator('#sidebar-designer .designer-send [role="status"]').filter({hasText:'Ready'}).waitFor();
+  assert.equal(await page.getByRole('textbox',{name:'Message Codex'}).isVisible(),true);
+  const designer=await page.evaluate(()=>fetch('/api/designer').then(response=>response.json()));
+  assert.equal(await page.getByRole('textbox',{name:'Message Codex'}).isDisabled(),!designer.available);
+  assert.equal(await page.getByRole('button',{name:'Send',exact:true}).isDisabled(),true);
+  await page.getByRole('tab', { name: 'Scenes', exact: true }).click();
+  const invertPalette=page.locator('#spectrum-invert-palette');
+  assert.equal(await invertPalette.count(),1,'Plugin controls extend the existing Spectrum panel exactly once');
   assert.equal(await page.locator('#sidebar-scenes #dock').count(), 1);
   assert.equal(await page.locator('#dock-toggle').isVisible(), false);
   assert.equal(await page.locator('#player-controls').isVisible(), true);
@@ -131,6 +140,10 @@ try {
   assert.equal(await page.locator('.automation-lane').count(), 0);
   await page.getByRole('combobox', { name: 'Plugin to add' }).selectOption('spectrum');
   await page.getByRole('button', { name: '+ Add', exact: true }).click();
+  assert.equal(await invertPalette.isVisible(),true,'Added Spectrum controls are visible with the scene selected');
+  await invertPalette.check();
+  await waitForSaved(project=>project.plugins.some(scene=>scene.pluginId==='spectrum'&&scene.state.controls['spectrum-invert-palette']===true));
+  await invertPalette.uncheck();
   await page.locator('#music-seek').evaluate(input => { input.value = '.5'; input.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.locator('.scene-select').nth(2).click();
   await page.getByRole('button', { name: 'Cut', exact: true }).click();
