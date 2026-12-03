@@ -34,6 +34,12 @@ export class StudioSession {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private update(change: Partial<Snapshot>) { this.value = { ...this.value, ...change }; for (const listener of this.listeners) listener(); }
   attach(engine: Engine) { this.engine = engine; engine.setSceneResolver(this.prepareFrame);engine.setExportPreparation?.(this.prepareExport); }
+  followApplicationTimeline(){
+    if(!this.engine||this.value.busy||this.value.exporting||this.engine.exporting)return;
+    this.auditionTime=null;
+    this.prepareFrame(this.engine.timelineState().time,false);
+    this.capture();
+  }
   private prepareExport=async(start:number,end:number)=>{
     const project=this.value.project;if(!project)return;
     const used=new Set<string>();

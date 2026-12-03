@@ -129,6 +129,59 @@ return {
     setExportPreparation(prepare){window.derelictPrepareExport=prepare;},
     setSceneResolver(resolve) { prepareSceneFrame=resolve; },
     pause() { music.pause(); },
+    async setPlaying(playing) {
+        if(exportState.active)throw new Error('Playback is locked during export.');
+        if(playing)await music.play();else music.pause();
+        updatePlayer();
+    },
+    seek(time) {
+        if(exportState.active)throw new Error('Seeking is locked during export.');
+        if(!Number.isFinite(music.duration)||time<0||time>music.duration)throw new Error('Seek time is outside the loaded audio.');
+        pendingPlayback=null;music.currentTime=time;updatePlayer();
+    },
+    describeControls() {
+        const definition=pluginFor(currentPluginId),state=capturePlugin(currentPluginId);
+        if(!definition)return [];
+        return Object.entries(state.controls).flatMap(([id,value])=>{
+            const control=document.getElementById(id);if(!control)return [];
+            const parameter=definition?.parameters.find(parameter=>parameter.id===id);
+            const numeric=numericControls.includes(id);
+            return [{id,name:parameter?.name??(control.closest?.('label')?.textContent?.trim().slice(0,120)||id),
+                type:numeric?'number':control.type==='checkbox'?'boolean':control.type==='color'?'color':control.tagName==='SELECT'?'select':'string',
+                value,disabled:control.disabled||id==='cyl-inside',
+                ...(numeric?{min:parameter?.min??Number(control.min),max:parameter?.max??Number(control.max),step:parameter?.step??Number(control.step)}:{}),
+                ...(control.tagName==='SELECT'?{options:[...control.options].map(option=>({value:option.value,label:option.textContent??option.value}))}:{})}];
+        });
+    },
+    setParameters(values) {
+        if(exportState.active)throw new Error('Parameters are locked during export.');
+        const controls=new Map(this.describeControls().map(control=>[control.id,control]));
+        // Validate the complete batch before triggering any UI handlers.
+        for(const [id,value] of Object.entries(values)){
+            const control=controls.get(id);
+            if(!control||control.disabled)throw new Error('Control is unavailable or disabled: '+id);
+            if(control.type==='number'){
+                if(typeof value!=='number'||!Number.isFinite(value)||value<control.min||value>control.max)throw new Error('Numeric value is outside control bounds: '+id);
+                if(control.step>=1&&Math.abs((value-control.min)/control.step-Math.round((value-control.min)/control.step))>1e-6)throw new Error('Control requires a discrete step: '+id);
+            }else if(control.type==='boolean'){
+                if(typeof value!=='boolean')throw new Error('Control requires a boolean: '+id);
+            }else{
+                if(typeof value!=='string'||value.length>2000)throw new Error('Control requires a string: '+id);
+                if(control.type==='select'&&!control.options.some(option=>option.value===value))throw new Error('Invalid selector option: '+id);
+                if(control.type==='color'&&!/^#[0-9a-f]{6}$/i.test(value))throw new Error('Control requires a six-digit hex color: '+id);
+            }
+        }
+        for(const [id,value] of Object.entries(values)){
+            const control=$(id),numeric=numericControls.includes(id);
+            if(control.type==='checkbox')control.checked=value;
+            else control.value=numeric?settingToControl(id,value):value;
+            if(control.dispatchEvent)control.dispatchEvent(new Event(numeric?'input':'change',{bubbles:true}));
+            else{ // Minimal controller-test DOMs have no native event dispatcher.
+                if(numeric)control.oninput?.();else control.onchange?.();
+                notifyProject({target:control});
+            }
+        }
+    },
     setSceneEnabled(enabled) { sceneEnabled=enabled;cameraKeys.clear();updatePlayer(); },
     timelineState: () => ({...timelineBounds(),duration:Number.isFinite(music.duration)?music.duration:0,
         time:exportState.active?exportState.time:music.currentTime,paused:music.paused,exporting:exportState.active}),

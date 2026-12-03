@@ -5,7 +5,7 @@ async function request<T>(url:string,body?:unknown):Promise<T>{
   const data=await response.json().catch(()=>({error:'Designer API is unavailable. Restart Rama to enable it.'}));
   if(!response.ok)throw new Error(data.error??'Designer request failed.');return data as T;
 }
-export function Designer({disabled,beforeApply,onReload}:{disabled:boolean;beforeApply():Promise<void>;onReload():void}){
+export function Designer({disabled,browserId,beforeApply,onReload}:{disabled:boolean;browserId:string|null;beforeApply():Promise<void>;onReload():void}){
   const [state,setState]=useState<DesignerSnapshot|null>(null),[draft,setDraft]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false);
   const chat=useRef<HTMLDivElement>(null),polling=useRef(false),mounted=useRef(true);
   const refresh=useCallback(async()=>{
@@ -19,13 +19,14 @@ export function Designer({disabled,beforeApply,onReload}:{disabled:boolean;befor
   useEffect(()=>{if(chat.current)chat.current.scrollTop=chat.current.scrollHeight;},[lastMessage?.id,lastMessage?.text]);
   const busy=state?.busy||sending;
   async function act(action:()=>Promise<void>){setSending(true);setError('');try{await action();await refresh();}catch(error){setError(error instanceof Error?error.message:String(error));}finally{setSending(false);}}
-  function send(){const message=draft.trim();if(!message||disabled||busy||!state?.available)return;void act(async()=>{await request('/api/designer/messages',{message});setDraft('');});}
+  function send(){const message=draft.trim();if(!message||disabled||busy||!state?.available||!browserId)return;void act(async()=>{await request('/api/designer/messages',{message,browserId});setDraft('');});}
   return <div className="designer">
     <div className="designer-heading"><h2>Designer</h2><button type="button" disabled={disabled||busy} onClick={()=>{
       if(state?.changes.length&&!window.confirm('Discard staged plugin changes and start a new Designer chat?'))return;
       void act(async()=>{await request('/api/designer/reset',{});});
     }}>New chat</button></div>
-    <p className="muted designer-scope">Codex edits a sandboxed copy of <code>src/plugins/</code>. Review and apply changes when ready.</p>
+    <p className="muted designer-scope">Codex can inspect and control this tab’s scenes and playback. Settings update immediately and autosave. Plugin source edits stay in a sandboxed copy of <code>src/plugins/</code> until you apply them.</p>
+    <p className="muted designer-connection" role="status">{browserId&&<span className="designer-connection-dot" aria-hidden="true"/>}{browserId?'Live app connected':'Connecting to live app…'}</p>
     {state?.setup&&<p className="designer-error" role="status">{state.setup}</p>}
     {(error||state?.error)&&<p className="designer-error" role="alert">{error||state?.error}</p>}
     <div className="designer-messages" ref={chat} role="log" aria-label="Designer conversation" aria-live="polite">
@@ -39,7 +40,7 @@ export function Designer({disabled,beforeApply,onReload}:{disabled:boolean;befor
         onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();send();}}}/>
       <div className="designer-send"><span className="designer-status" role="status">{busy&&<span className="designer-spinner" aria-hidden="true"/>}{state?.status??'Connecting…'}</span>
         {state?.busy?<button type="button" disabled={sending} onClick={()=>{void act(async()=>{await request('/api/designer/stop',{});});}}>Stop</button>:
-        <button type="submit" disabled={disabled||!!busy||!draft.trim()||!state?.available}>Send</button>}
+        <button type="submit" disabled={disabled||!!busy||!draft.trim()||!state?.available||!browserId}>Send</button>}
       </div>
     </form>
     {!!state?.activity.length&&<details className="designer-activity"><summary>Activity</summary><ul>{state.activity.map((activity,index)=><li key={index}>{activity}</li>)}</ul></details>}

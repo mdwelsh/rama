@@ -120,9 +120,22 @@ edits so you can ask Codex to fix them. **New chat** discards that staged worksp
 Chat and staged work are shared by tabs connected to the same Rama process and
 are cleared when the server shuts down normally.
 
-Codex tools receive read/write access only to a staged copy of `src/plugins/`,
-plus essential OS runtime reads. They have no network, parent-directory, project,
-or credential-file access, no approval escalation, and no connected app/MCP tools.
+Designer also has private local tools for the live app. Once **Live app connected**
+appears, try “What settings does this scene have?”, “Select my Spectrum scene and
+set Gain to 1.5”, or “Seek to 20 seconds and pause.” Codex can inspect scene
+parameters/automation, select scenes, set existing controls, seek and play/pause.
+Application actions update the sending browser tab immediately and use normal
+autosave; **Apply plugin changes** is only for source edits. A control must belong
+to the selected scene and pass its bounds/type/option checks. Export/loading locks
+and revision checks prevent conflicting edits. Playback may require an initial
+click in the browser. Closing/reloading the sending tab disconnects that turn's
+tools; a later message can bind to the newly connected tab.
+
+Codex shell tools receive read/write access only to a staged copy of `src/plugins/`,
+plus essential OS runtime reads. They have no shell network, parent-directory,
+project-file or credential-file access, and no approval escalation. The only MCP
+server enabled is Rama's private, authenticated application-tool broker; other
+apps/MCP integrations remain disabled. No global Codex configuration is modified.
 The trusted Rama server performs validation and applies reviewed plugin files;
 it never grants Codex access to the rest of the repository. Applied plugins run
 as trusted Rama source code. The editing sandbox does not sandbox plugin runtime.

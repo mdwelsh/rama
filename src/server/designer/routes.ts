@@ -4,8 +4,8 @@ import {DesignerService} from './service.js';
 export function registerDesigner(app:FastifyInstance,service:DesignerService){
   app.get('/api/designer',()=>service.snapshot());
   app.post('/api/designer/messages',{bodyLimit:64000},async(request,reply)=>{
-    const {message}=z.object({message:z.string().trim().min(1).max(16000)}).strict().parse(request.body);
-    service.send(message);return reply.code(202).send({accepted:true});
+    const {message,browserId}=z.object({message:z.string().trim().min(1).max(16000),browserId:z.string().uuid().optional()}).strict().parse(request.body);
+    service.send(message,browserId);return reply.code(202).send({accepted:true});
   });
   app.post('/api/designer/stop',()=>{service.stop();return {stopping:true};});
   app.post('/api/designer/reset',async()=>{await service.reset();return {reset:true};});

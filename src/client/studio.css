@@ -265,6 +265,8 @@ button.danger{background:#8e3f34;border-color:#b46355;color:#fff1e9}
 .designer-heading,.designer-send{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .designer-heading h2{font-size:14px;margin:0}
 .designer-scope{font-size:10px;margin:10px 0}
+.designer-connection{display:flex;align-items:center;gap:6px;font-size:10px;margin:0 0 8px}
+.designer-connection-dot{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:#80c982}
 .designer code{overflow-wrap:anywhere}
 .designer-messages{max-height:42vh;min-height:140px;overflow:auto;overscroll-behavior:contain;margin:12px 0;padding:9px;background:#0e171b;border:1px solid #ffffff0a;border-radius:6px}
 .designer-message{margin-bottom:13px;overflow-wrap:anywhere}.designer-message:last-child{margin-bottom:0}

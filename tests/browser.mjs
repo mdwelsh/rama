@@ -41,6 +41,8 @@ try {
   assert.equal(await page.locator('#status').isVisible(), false, 'WebGL must compile and render');
   await page.waitForFunction(() => !document.querySelector('.home-button').disabled);
   await page.getByRole('tab', { name: 'Designer', exact: true }).click();
+  await page.getByText('Live app connected',{exact:true}).waitFor();
+  assert.equal(await page.locator('.designer-connection-dot').isVisible(),true);
   await page.locator('#sidebar-designer .designer-send [role="status"]').filter({hasText:'Ready'}).waitFor();
   assert.equal(await page.getByRole('textbox',{name:'Message Codex'}).isVisible(),true);
   const designer=await page.evaluate(()=>fetch('/api/designer').then(response=>response.json()));
@@ -115,6 +117,7 @@ try {
   await page.locator('#timeline').click({ position: { x: timelineBox.width / 2, y: 23 } });
   const zoomedSeek = Number(await page.locator('#music-seek').inputValue());
   assert.ok(zoomedSeek > 1 && zoomedSeek < 2, 'zoomed seek must use visible absolute times');
+  await page.waitForFunction(()=>document.querySelector('.scene-cut-button').textContent==='Cut 0:01');
   await page.getByRole('slider', { name: 'Scrubber view position', exact: true }).focus();
   await page.getByRole('slider', { name: 'Scrubber view position', exact: true }).press('End');
   await page.waitForFunction(() => Number(document.querySelector('#music-seek').min) > 0);
@@ -146,7 +149,7 @@ try {
   await invertPalette.uncheck();
   await page.locator('#music-seek').evaluate(input => { input.value = '.5'; input.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.locator('.scene-select').nth(2).click();
-  await page.getByRole('button', { name: 'Cut', exact: true }).click();
+  await page.getByRole('button', { name: /^Cut \d+:\d{2}$/ }).click();
   await page.getByText('Saved to disk', { exact: true }).waitFor();
   saved = await waitForSaved(project => project.plugins.length === 3 && Math.abs(project.editor.playbackTime - .5) < .01);
   assert.equal(saved.plugins.length, 3); assert.equal(saved.audio.name, 'tone.wav');
@@ -181,11 +184,11 @@ try {
   assert.equal(await page.locator('#render-mode').inputValue(), 'spectrum');
   assert.equal(await page.locator('#music-seek').inputValue(), '0.5');
   // Place three cuts through the real sidebar UI, including replacement at .5.
-  await page.getByRole('button', { name: 'Cut', exact: true }).click();
+  await page.getByRole('button', { name: /^Cut \d+:\d{2}$/ }).click();
   for (const [time, index] of [[0, 0], [.05, 2]]) {
     await page.locator('#music-seek').evaluate((input, time) => { input.value = String(time); input.dispatchEvent(new Event('input', { bubbles: true })); }, time);
     await page.locator('.scene-select').nth(index).click();
-    await page.getByRole('button', { name: 'Cut', exact: true }).click();
+    await page.getByRole('button', { name: /^Cut \d+:\d{2}$/ }).click();
   }
   await page.locator('#music-seek').evaluate(input => { input.value = '.5'; input.dispatchEvent(new Event('input', { bubbles: true })); });
   saved = await waitForSaved(project => project.cuts?.length === 3);

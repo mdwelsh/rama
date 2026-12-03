@@ -16,12 +16,16 @@ import { ProjectCard } from './ProjectCard';
 import { SceneCard } from './SceneCard';
 import { Timeline } from './Timeline';
 import {Designer} from './Designer';
+import {CutButton} from './CutButton';
+import {ApplicationState} from './application-state';
+import {connectDesignerBrowser} from './designer-browser';
 import { installFullscreenTransport } from './fullscreen-transport';
 
 const session = new StudioSession();
 function Studio() {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [dialog, setDialog] = useState(false);
+  const [designerBrowserId,setDesignerBrowserId]=useState<string|null>(null);
   const [deleteDialog,setDeleteDialog]=useState(false);
   const [name, setName] = useState('Untitled project');
   const [sidebarTab, setSidebarTab] = useState<'scenes' | 'audio' | 'export' | 'designer'>('scenes');
@@ -38,6 +42,14 @@ function Studio() {
   const playerHost = useRef<HTMLDivElement>(null), fullscreenHost = useRef<HTMLSpanElement>(null);
   const transportHost = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
+  useEffect(()=>{
+    if(!engine)return;
+    const application=new ApplicationState(session,engine);
+    const disconnect=connectDesignerBrowser(application,setDesignerBrowserId);
+    const seekChanged=(event:Event)=>{if((event.target as HTMLElement)?.id==='music-seek')application.invalidate();};
+    document.addEventListener('input',seekChanged);
+    return ()=>{document.removeEventListener('input',seekChanged);disconnect();};
+  },[engine]);
   useEffect(() => installFullscreenTransport(viewer.current!, transportHost.current!), []);
   useEffect(() => {
     if (initialized.current) return;
@@ -166,7 +178,7 @@ function Studio() {
           <div className="scene-list">{project?.plugins.map((plugin,index)=><SceneCard key={plugin.id} scene={plugin} index={index} active={project.activePluginId===plugin.id} disabled={locked} atLimit={project.plugins.length>=100}
             onSelect={()=>session.selectPlugin(plugin.id)} onRename={name=>session.renamePlugin(plugin.id,name)} onDuplicate={()=>session.duplicatePlugin(plugin.id)} onDelete={()=>session.removePlugin(plugin.id)}/>)}{project&&!project.plugins.length&&<p className="muted empty-scenes">No scenes yet.</p>}</div>
           <div className="add-scene"><select aria-label="Plugin to add" value={pluginToAdd} disabled={locked} onChange={event => setPluginToAdd(event.target.value as PluginId)}>{plugins.map(plugin => <option key={plugin.id} value={plugin.id}>{plugin.name}</option>)}</select><button disabled={locked || !project || !plugins.length || project.plugins.length >= 100} onClick={() => session.addPlugin(pluginToAdd)}>+ Add</button></div>
-          <button className="scene-cut-button" disabled={locked || !project?.activePluginId || !project?.audio} title="Switch to the selected scene at the current playhead" onClick={() => session.cut()}>Cut</button>
+          <CutButton engine={engine} timelineHost={waveformHost} disabled={locked || !project?.activePluginId || !project?.audio} onCut={()=>session.cut()}/>
           <h2 className="inspector-heading" hidden={!project?.activePluginId}>Scene settings</h2>
           <div ref={sceneControlsHost} className="scene-controls" hidden={!project?.activePluginId || !pluginFor(project.plugins.find(scene=>scene.id===project.activePluginId)?.pluginId??'')} />
         </section>
@@ -178,7 +190,7 @@ function Studio() {
           <div ref={exportControlsHost} className="export-controls-host" />
         </section>
         <section id="sidebar-designer" role="tabpanel" aria-labelledby="sidebar-tab-designer" hidden={sidebarTab!=='designer'}>
-          <Designer disabled={locked} beforeApply={async()=>{
+          <Designer disabled={locked} browserId={designerBrowserId} beforeApply={async()=>{
             await session.save();
             if(project)history.replaceState(null,'',location.pathname+location.search+'#designer='+project.id);
           }} onReload={()=>location.reload()}/>

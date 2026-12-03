@@ -72,7 +72,9 @@ the favicon: an unfilled radius-12 circle and three radius-length radial legs at
 bounds preventing clipping. Branding requires no network access at runtime.
 The sidebar has Scenes, Audio, Export and Designer tabs. Scenes contains the compact scene
 list, a color chip, duplicate icon and × delete button on each card, add actions, selected-scene
-settings, Cut, FPS and Reset. Double-clicking a scene name (or F2 on its card
+settings, Cut, FPS and Reset. Cut includes the absolute scrubber time in M:SS,
+updated during seeking/playback through the existing timeline events; export
+frames leave the disabled button's source-time label frozen. Double-clicking a scene name (or F2 on its card
 button) opens an inline editor. Enter/blur commits a trimmed name up to 120
 characters; Escape cancels and blank names retain the previous name. Renames
 autosave without changing scene identity, cuts, colors or automation. Duplicate inserts and selects a copy immediately
@@ -656,7 +658,7 @@ from live plugin files. An explicit named filesystem profile grants only
 not extend workspace-write or allow root reads. Network and approval escalation
 are disabled. Fresh private CODEX_HOME, ignored user config/rules, no inherited
 shell environment, disabled apps/plugins/hooks/browser/other agents, and an
-empty MCP-server override prevent inherited user integrations. The runtime uses
+an explicit Rama-only MCP-server override prevent inherited user integrations. The runtime uses
 copied local file-backed authentication (or OPENAI_API_KEY); sandboxed commands
 cannot access that private home. Before any SDK thread is created, a disposable
 `codex sandbox` probe must verify allowed internal IO and denied external reads
@@ -685,3 +687,51 @@ These conditions leave Designer disabled rather than granting broader permission
 tests/browser.mjs` passed. `npm run test:browser` built successfully but could not
 start its isolated loopback server (`listen EPERM`); UI interaction remains
 unverified in this environment.
+
+### Live application tools
+
+`src/shared/application-tools.ts` defines six strict, bounded tools:
+get_application_state, get_scene, select_scene, set_scene_parameters, seek and
+set_playback. `src/server/designer/application-routes.ts` serves a small Streamable
+HTTP MCP endpoint on the existing loopback API (JSON responses, protocol
+2025-06-18/2025-11-25; optional server SSE is declined with 405). Host/origin/client
+checks still apply, plus a random per-process bearer token kept out of the browser
+and shell environment. MCP sessions are bound to the current Designer turn epoch;
+old sessions cannot target a later turn. Only Rama's explicit tool allowlist is
+enabled; source filesystem permissions and disabled shell networking are unchanged.
+
+Browser commands use an authenticated-by-origin/client registration and an
+unguessable connection ID, SSE requests/cancellation and POST results, avoiding a
+new WebSocket dependency. The Designer message includes its connection ID; the
+broker binds the turn to that tab, never to whichever tab connected most recently.
+Replies are correlated to browser/request IDs; disconnect, Stop and a 10-second
+deadline reject pending calls. Expired/cancelled queued commands are skipped and
+mutations are never replayed automatically. A dispatched action may already have
+completed when cancellation/connection failure occurs; query state before retrying.
+Connections and pending calls are bounded and closed before server shutdown.
+
+`ApplicationState` reads live session/engine state, including unsaved controls,
+selected instance, evaluated automation, playhead and playback. It does not expose
+project paths/audio contents/caches. Mutations require project ID plus a current
+browser-local revision; scene tools also require scene ID. Revisions exclude disk
+metadata and natural playback progression, and include scene/parameter/automation
+changes, selection, paused transport position and explicit transport actions.
+The browser rejects mutations while loading/exporting. Parameter writes target
+the selected scene only, validate the whole batch and dispatch normal DOM events
+with physical numeric values, preserving controller motion anchors, nonlinear
+roughness mapping, automation editing and autosave. Seek/play leave scene audition
+and follow cuts normally. Native play rejection is returned to Codex.
+
+Application changes happen immediately; source changes remain staged until Apply.
+The UI shows live connection status, and SDK MCP completions appear in Activity.
+Focused tests cover protocol/authentication, turn/tab isolation, reply correlation,
+Stop/timeout/disconnect, strict arguments, browser delivery/expiry, source-policy
+preservation, stale revisions, physical control validation, automation/autosave,
+selection, seek/playback and export locks. No model API calls or user projects
+are used by these tests. The browser smoke also waits for the live SSE connection.
+Validation for this change: `npm run build` (including strict typecheck) and
+`npm test` passed (97 TypeScript tests plus 92 controller/compatibility tests).
+Focused protocol/browser/session/controller checks and JavaScript syntax checks
+also passed after final cancellation/guard changes. The isolated browser smoke
+could not start its server (`listen EPERM` on 127.0.0.1), so live browser/Codex
+MCP integration remains unverified here. No rendering/shader/export paths changed.

@@ -5,6 +5,7 @@ import { createProject, type Project, type PluginState } from '../src/shared/pro
 import { LocalProjectRepository } from '../src/client/repository';
 import {pluginFor} from '../src/plugins/registry';
 import { StudioSession } from '../src/client/session';
+import {ApplicationState} from '../src/client/application-state';
 
 globalThis.document = { title: '' } as Document;
 class MemoryRepository extends LocalProjectRepository {
@@ -582,4 +583,64 @@ test('export preparation loads text fonts only for scenes used in the range, inc
   prepared.length=0;f.session.setCutTransition(10,{type:'crossfade',duration:4});
   await f.prepareExport(9,9);assert.deepEqual(prepared,['Roboto']);
   await f.session.save();
+});
+
+test('application tools read unsaved state, reject stale/wrong-project edits and use normal automation capture/autosave',async()=>{
+  const {session,engine,repository,setClock}=fixture();await session.create('Live application');
+  session.addPlugin('spectrum');setClock(4);
+  engine.describeControls=()=>[{id:'gain',name:'Gain',type:'number',value:engine.capture().state.controls.gain??1,disabled:false,min:.4,max:3,step:.05}];
+  engine.setParameters=values=>{
+    const state=engine.capture().state;Object.assign(state.controls,values);engine.applyPlugin('spectrum',state);
+    for(const id of Object.keys(values))session.capture(id);
+  };
+  const application=new ApplicationState(session,engine),initial=application.state();
+  const projectId=initial.project!.id,sceneId=initial.selectedSceneId!;
+  assert.equal(initial.project!.name,'Live application');
+  assert.equal((await application.execute({name:'get_scene',arguments:{projectId,sceneId}}) as {selected:boolean}).selected,true);
+  session.renamePlugin(sceneId,'User renamed this');
+  await assert.rejects(application.execute({name:'set_scene_parameters',arguments:{projectId,sceneId,expectedRevision:initial.revision,values:{gain:2}}}),/state changed/);
+  await assert.rejects(application.execute({name:'get_scene',arguments:{projectId:crypto.randomUUID(),sceneId}}),/not open/);
+  const fresh=application.state();
+  await application.execute({name:'set_scene_parameters',arguments:{projectId,sceneId,expectedRevision:fresh.revision,values:{gain:1.5}}});
+  assert.equal(session.getSnapshot().project!.plugins.find(scene=>scene.id===sceneId)!.state.controls.gain,1.5);
+  session.openAutomation('gain');
+  session.setAutomationPoints(sceneId,'gain',[{id:crypto.randomUUID(),time:0,value:1.5}]);
+  const automated=application.state();
+  await application.execute({name:'set_scene_parameters',arguments:{projectId,sceneId,expectedRevision:automated.revision,values:{gain:2}}});
+  const lane=session.getSnapshot().project!.plugins.find(scene=>scene.id===sceneId)!.automation.gain;
+  assert.equal(lane.base,1.5);assert.equal(lane.points[1].time,4);assert.equal(lane.points[1].value,2);
+  await session.save();
+  assert.equal((await repository.load(projectId)).plugins.find(scene=>scene.id===sceneId)!.automation.gain.points[1].value,2);
+});
+test('application revisions ignore natural playback, tools reject export locks and require explicit selected scene',async()=>{
+  const {session,engine,setClock}=fixture();await session.create('Transport');session.addPlugin('spectrum');
+  const application=new ApplicationState(session,engine);setClock(1,false);
+  const first=application.state();setClock(2,false);assert.equal(application.state().revision,first.revision);
+  const projectId=first.project!.id,other=session.getSnapshot().project!.plugins[0].id;
+  await assert.rejects(application.execute({name:'set_scene_parameters',arguments:{projectId,sceneId:other,expectedRevision:application.state().revision,values:{gain:1}}}),/Select this scene/);
+  engine.exporting=true;
+  await assert.rejects(application.execute({name:'select_scene',arguments:{projectId,sceneId:other,expectedRevision:application.state().revision}}),/locked/);
+  engine.exporting=false;
+  await application.execute({name:'select_scene',arguments:{projectId,sceneId:other,expectedRevision:application.state().revision}});
+  assert.equal(session.getSnapshot().project!.activePluginId,other);
+  await assert.rejects(application.execute({name:'set_playback',arguments:{projectId,playing:true,expectedRevision:application.state().revision}}),/Import audio/);
+  await session.save();
+});
+
+test('application seek/playback tools follow cuts and retain playhead through normal session capture',async()=>{
+  const f=await cutFixture(),{session,engine,setClock}=f;
+  const application=new ApplicationState(session,engine),projectId=application.state().project!.id;
+  const first=session.getSnapshot().project!.plugins[0].id;
+  engine.seek=time=>setClock(time,true);
+  engine.setPlaying=async playing=>setClock(engine.timelineState().time,!playing);
+  await application.execute({name:'seek',arguments:{projectId,time:10,expectedRevision:application.state().revision}});
+  assert.equal(application.state().playback.time,10);
+  assert.equal(session.getSnapshot().project!.activePluginId,first,'seeking leaves scene audition and follows the cuts');
+  await application.execute({name:'set_playback',arguments:{projectId,playing:true,expectedRevision:application.state().revision}});
+  assert.equal(application.state().playback.playing,true);
+  await application.execute({name:'set_playback',arguments:{projectId,playing:false,expectedRevision:application.state().revision}});
+  assert.equal(application.state().playback.playing,false);
+  await assert.rejects(application.execute({name:'seek',arguments:{projectId,time:31,expectedRevision:application.state().revision}}),/outside/);
+  await session.save();
+  assert.equal((await f.repository.load(projectId)).editor.playbackTime,10);
 });

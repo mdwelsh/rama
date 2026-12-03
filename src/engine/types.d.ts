@@ -1,5 +1,6 @@
 declare module 'virtual:rama-engine' {
   import type { PluginId, PluginState, Project, AudioAnalysis } from '../shared/project';
+  import type {ApplicationControl} from '../shared/application-tools';
   export interface TransitionFrame {
     base(): void;
     layers: { type: string; progress: number; strength?: number; apply(): void }[];
@@ -14,6 +15,10 @@ declare module 'virtual:rama-engine' {
     setExportPreparation?(prepare:(start:number,end:number)=>Promise<void>):void;
     setSceneResolver(resolve: (time: number, exporting: boolean) => TransitionFrame | void): void;
     pause(): void;
+    setPlaying?(playing:boolean):Promise<void>;
+    seek?(time:number):void;
+    describeControls?():ApplicationControl[];
+    setParameters?(values:Record<string,number|string|boolean>):void;
     setOutput(highPrecision: boolean): void;
     setEditor(editor: Project['editor']): void;
     setAudio(url: string | null): void;

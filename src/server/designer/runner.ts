@@ -4,24 +4,27 @@ import {access,copyFile,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {applicationToolNames} from '../../shared/application-tools.js';
 
 const exec=promisify(execFile);
-export type RunnerEvent={type:string;item?:{id:string;type:string;text?:string;command?:string;changes?:{path:string;kind:string}[]};error?:{message:string};message?:string};
+export type RunnerEvent={type:string;item?:{id:string;type:string;text?:string;command?:string;server?:string;tool?:string;changes?:{path:string;kind:string}[]};error?:{message:string};message?:string};
 export interface DesignerRunner {run(prompt:string,signal:AbortSignal):AsyncIterable<RunnerEvent>;close():Promise<void>;}
 type Thread={runStreamed(input:string,options:{signal:AbortSignal}):Promise<{events:AsyncIterable<RunnerEvent>}>};
 type Sdk={Codex:new(options:{codexPathOverride:string;env:Record<string,string>;config:Record<string,unknown>;configOverrides:string[]})=>{startThread(options:Record<string,unknown>):Thread}};
-export const instructions=`You are Rama Designer, a local scene-plugin author. You may read/write ONLY the provided staged plugins directory. It is a copy of Rama's src/plugins. Do not access parent directories, home files, credentials, network, or external tools. Changes are reviewed and published by Rama's Apply button. Read README.md and types.ts for the plugin API. Create independent *.plugin.ts entry points; use TypeScript, local helpers and relative imports. Keep module top levels free of DOM work. Use playback timestamps for deterministic animation. Color-only renderers use sceneFrame() defaults; only shaders with a second occupancy output set writesMask:true. Preserve unrelated plugins and settings. Do not edit installed.ts (Rama generates it), configuration, dot directories, or the stage boundary. Do not install dependencies or run project-level build scripts: those are outside your permissions. Finish with a concise summary of changed files and any validation still needed.`;
+export const instructions=`You are Rama Designer, a local scene-plugin author. You may read/write ONLY the provided staged plugins directory. It is a copy of Rama's src/plugins. Do not access parent directories, home files, credentials, shell networking, or unconfigured external tools. Changes are reviewed and published by Rama's Apply button. Read README.md and types.ts for the plugin API. Create independent *.plugin.ts entry points; use TypeScript, local helpers and relative imports. Keep module top levels free of DOM work. Use playback timestamps for deterministic animation. Color-only renderers use sceneFrame() defaults; only shaders with a second occupancy output set writesMask:true. Preserve unrelated plugins and settings. Do not edit installed.ts (Rama generates it), configuration, dot directories, or the stage boundary. Do not install dependencies or run project-level build scripts: those are outside your permissions. Finish with a concise summary of changed files and any validation still needed.`;
 
-export function designerConfig(directory:string){
+export type RamaMcp={url:string;token:string};
+export function designerConfig(directory:string,mcp?:RamaMcp){
   return {
     config:{default_permissions:'rama-designer',approval_policy:'never',web_search:'disabled',project_doc_max_bytes:0,
-      developer_instructions:instructions,history:{persistence:'none'},cli_auth_credentials_store:'file',
+      developer_instructions:instructions+(mcp?' You also have the explicitly authorized rama MCP tools for live application state and controls. Call get_application_state and get_scene to resolve references like "this scene". Use the originating browser only. Application actions are immediate and autosave; staged source changes still require Apply. Read a fresh revision before mutations. Do not edit project files or invent tool names.':''),history:{persistence:'none'},cli_auth_credentials_store:'file',
       features:{apps:false,plugins:false,hooks:false,codex_hooks:false,multi_agent:false,computer_use:false,browser_use:false,js_repl:false,shell_snapshot:false},
       shell_environment_policy:{inherit:'none',set:{PATH:'/usr/bin:/bin',LANG:'en_US.UTF-8'}},
       permissions:{'rama-designer':{network:{enabled:false}}},
     },
     // Raw TOML preserves dots in absolute path keys; structured SDK overrides flatten keys.
-    configOverrides:[`permissions.rama-designer.filesystem={":minimal"="read",${JSON.stringify(directory)}="write"}`,'mcp_servers={}'],
+    configOverrides:[`permissions.rama-designer.filesystem={":minimal"="read",${JSON.stringify(directory)}="write"}`,
+      mcp?`mcp_servers={rama={url=${JSON.stringify(mcp.url)},bearer_token_env_var="RAMA_MCP_TOKEN",http_headers={"X-Rama-Client"="1"},enabled_tools=${JSON.stringify(applicationToolNames)},default_tools_approval_mode="auto",required=true}}`:'mcp_servers={}'],
   };
 }
 async function binaryPath(){
@@ -35,12 +38,13 @@ async function loadSdk():Promise<Sdk>{
 }
 export async function designerAvailable(){try{await loadSdk();await binaryPath();return '';}catch(error){return error instanceof Error?error.message:String(error);}}
 
-export async function createDesignerRunner(directory:string,signal:AbortSignal):Promise<DesignerRunner>{
+export async function createDesignerRunner(directory:string,signal:AbortSignal,mcp?:RamaMcp):Promise<DesignerRunner>{
   if(!['darwin','linux'].includes(process.platform))throw new Error('Designer is disabled on this platform until its restricted filesystem sandbox can be verified.');
   const sdk=await loadSdk(),binary=await binaryPath();
   const home=await mkdtemp(path.join(os.tmpdir(),'rama-codex-'));
   const env:Record<string,string>={PATH:process.env.PATH??'/usr/bin:/bin',HOME:os.homedir(),CODEX_HOME:home,LANG:'en_US.UTF-8'};
-  const policy=designerConfig(directory);
+  const policy=designerConfig(directory,mcp);
+  if(mcp)env.RAMA_MCP_TOKEN=mcp.token;
   try{
     const version=await exec(binary,['--version'],{env,timeout:10000,signal});
     const match=/codex-cli (\d+)\.(\d+)\.(\d+)/.exec(version.stdout);

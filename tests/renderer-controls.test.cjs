@@ -683,3 +683,23 @@ test('Spectrum plugin checkbox additions persist per scene and reset to plugin d
     assert.equal(restored.controls.get('spectrum-invert-palette').checked,false);
     assert.equal(restored.saved.state.controls['spectrum-invert-palette'],false);
 });
+
+test('application control API uses physical values and validates a whole batch before changing settings',()=>{
+    const current=page();
+    const descriptions=JSON.parse(current.run('JSON.stringify(studio.describeControls())'));
+    assert.ok(descriptions.some(control=>control.id==='cyl-roughness'&&control.type==='number'));
+    const set=values=>current.run(`studio.setParameters(${JSON.stringify(values)})`);
+    set({'cyl-style':'7','cyl-roughness':.0002});
+    assert.equal(current.saved.state.controls['cyl-roughness'],.0002);
+    assert.throws(()=>set({'cyl-x':.1,'cyl-style':'999'}),/selector option/);
+    assert.equal(current.saved.state.controls['cyl-x'],0,'invalid batch must not partially apply');
+    assert.throws(()=>set({'render-mode':'spectrum'}),/unavailable/);
+    assert.throws(()=>set({'cyl-inside':true}),/unavailable/);
+    assert.throws(()=>set({'cyl-roughness':-1}),/bounds/);
+    assert.throws(()=>set({'cyl-axis-x':'false'}),/boolean/);
+    set({'cyl-axis-x':false});
+    assert.equal(current.saved.state.controls['cyl-axis-x'],false);
+    current.change('render-mode','spectrum');
+    set({'spectrum-invert-palette':true});
+    assert.equal(current.saved.state.controls['spectrum-invert-palette'],true);
+});
